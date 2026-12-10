@@ -28,7 +28,7 @@ gh api -X POST enterprises/bje/rulesets --input rulesets/enterprise-dependabot-a
 gh api -X POST orgs/<org>/rulesets --input rulesets/org-dependabot-auto-merge-ruleset.json
 ```
 
-The workflow reads the App from the `GH_APP_CLIENT_ID` and `GH_APP_PRIVATE_KEY` secrets. It
+The workflow reads the App from the `BJE_MERGE_APP_CLIENT_ID` and `BJE_MERGE_APP_PK` secrets. It
 runs on `pull_request`, so a Dependabot run reads the Dependabot secrets of the target org. Put
 the secrets in the Dependabot store of each org. This question is still open: does a workflow
 that a ruleset requires get them (ADR 001, "Open, to verify in the sandbox rollout")? Without
