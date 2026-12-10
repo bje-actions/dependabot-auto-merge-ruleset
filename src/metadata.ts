@@ -1,5 +1,5 @@
-// Reads the semver update type from the metadata block Dependabot writes into
-// its commit message, the same source `dependabot/fetch-metadata` parses:
+// Reads the semver update type from the metadata block that Dependabot writes
+// into its commit message. `dependabot/fetch-metadata` parses the same source:
 //
 //   ---
 //   updated-dependencies:
@@ -8,7 +8,8 @@
 //     update-type: version-update:semver-minor
 //   ...
 //
-// No checkout is involved: the messages come from the pull request commits API.
+// This file does not use a checkout. The messages come from the API that
+// lists the commits of a pull request.
 import { parse } from 'yaml';
 
 export const UPDATE_TYPES = ['patch', 'minor', 'major'] as const;
@@ -18,11 +19,17 @@ const BLOCK = /^-{3}\s*\n(updated-dependencies:\s*\n[\s\S]*?)^\.{3}\s*$/m;
 const SEMVER = /^version-update:semver-(patch|minor|major)$/;
 
 /**
- * The highest update type across every dependency in the first commit
- * message that carries a metadata block; later blocks are not read. Null
- * when no message carries a block, or when that block does not parse, lists
- * no dependencies, or has a dependency with no semver update type: an update
- * the action cannot classify is left to a human rather than guessed.
+ * The highest update type of all dependencies in the first commit message
+ * that has a metadata block. The function does not read the blocks after
+ * that one. The result is null when:
+ *
+ * - no message has a block
+ * - the block does not parse
+ * - the block lists no dependencies
+ * - a dependency has no semver update type.
+ *
+ * The action does not guess an update type that it cannot classify. It
+ * leaves that update to a person.
  */
 export function updateTypeOf(messages: readonly string[]): UpdateType | null {
   for (const message of messages) {
@@ -53,6 +60,7 @@ function highestOf(block: string): UpdateType | null {
     if (level === undefined) return null;
     highest = Math.max(highest, UPDATE_TYPES.indexOf(level as UpdateType));
   }
-  // Non-empty and every entry matched, so highest is a valid index.
+  // The list is not empty and all entries match, so `highest` is a valid
+  // index.
   return UPDATE_TYPES[highest] as UpdateType;
 }

@@ -1,18 +1,18 @@
 name: "Dependabot auto-merge ruleset"
-description: "Approves Dependabot pull requests and enables auto-merge as a GitHub App. Built to be required by a ruleset: never fails."
+description: "Approves Dependabot pull requests and enables auto-merge as a GitHub App. A ruleset can require it: it never fails."
 author: "bje-actions"
 branding:
   icon: "git-merge"
   color: "green"
 inputs:
   app-client-id:
-    description: "Client ID of the GitHub App that approves and merges. Needs contents: write and pull-requests: write. When the value is empty (the secret is not set), the action skips and passes."
+    description: "The client ID of the GitHub App that approves and merges. The App needs contents: write and pull-requests: write. If the value is empty (there is no secret), the action skips and passes."
     required: true
   app-private-key:
-    description: "Private key of the same GitHub App. When the value is empty (the secret is not set), the action skips and passes."
+    description: "The private key of the same GitHub App. If the value is empty (there is no secret), the action skips and passes."
     required: true
   token:
-    description: "Token for the read-only calls (custom property, branch rules, CODEOWNERS, commits). Needs contents: read and pull-requests: read."
+    description: "The token for the read-only calls (custom property, branch rules, CODEOWNERS, commits). It needs contents: read and pull-requests: read."
     required: false
     default: ${{ github.token }}
 outputs:

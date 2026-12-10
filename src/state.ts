@@ -1,21 +1,24 @@
 // The pull request as the App reads it: one GraphQL query and its parser.
-// The parser is pure, so the tests cover what each field means; `github.ts`
-// only sends the query.
+// The parser is pure, so the tests cover the meaning of each field.
+// `github.ts` only sends the query.
 import type { MergeState, SetBy } from './policy';
 
 export interface PullRequestState {
   id: string;
   headSha: string;
   /**
-   * Logins whose latest review is an approval of the current head. An App's
-   * login is its slug. An approval of an older commit does not count: with
-   * "require approval of the most recent reviewable push", a reviewer has
-   * to approve again after that push (GitHub docs, About protected branches).
+   * The logins whose latest review is an approval of the current head. The
+   * login of an App is its slug. An approval of an older commit does not
+   * count. With "require approval of the most recent reviewable push", a
+   * reviewer must approve again after that push (GitHub docs, About
+   * protected branches).
    */
   approvers: string[];
   /** The repository setting "Allow auto-merge". */
   autoMergeAllowed: boolean;
-  /** What gh reads: a queue from a ruleset or from classic branch protection. */
+  /**
+   * What gh reads: a queue from a ruleset or from classic branch protection.
+   */
   mergeQueueEnabled: boolean;
   merge: MergeState;
 }
@@ -43,7 +46,7 @@ export const STATE_QUERY = `
   }
 `;
 
-/** A GraphQL `Actor`; null when the account is gone. */
+/** A GraphQL `Actor`, or null when the account does not exist now. */
 export type Actor = { __typename: string; login: string } | null;
 
 export interface StateResponse {
@@ -107,7 +110,7 @@ export function stateOf(data: StateResponse): PullRequestState {
   };
 }
 
-/** A GitHub App is a `Bot` whose login is its slug; anyone else is not one. */
+/** A GitHub App is a `Bot` whose login is its slug. Other actors are not. */
 function setBy(actor: Actor): SetBy {
   return {
     app:

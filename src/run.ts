@@ -1,9 +1,10 @@
-// The gates, in order, and the approve-and-merge. The first gate that fails
-// ends the run with `skipped` and a notice that names it. This never throws:
-// a ruleset may require this check, and it must never block a pull request,
-// so any error becomes `failed-open` with a warning. A pull request that the
-// App set to auto-merge on an earlier head, and that no longer qualifies,
-// has that auto-merge taken back before the skip (`retract`).
+// The gates, in sequence, then the approval and the merge. The first gate
+// that fails stops the run with `skipped`, and a notice gives its name. `run`
+// does not throw: a ruleset can require this check, and the check must not
+// block a pull request. Thus each error becomes `failed-open` with a warning.
+// The App can set auto-merge on an earlier head of a pull request
+// that does not qualify now. `retract` takes back that auto-merge before the
+// skip.
 import type { Connect, Credentials, Reader, Writer } from './github';
 import { messageOf } from './github';
 import { updateTypeOf } from './metadata';
@@ -31,7 +32,7 @@ export interface PullRequest {
 
 export interface Event {
   name: string;
-  /** Absent when the event carries no pull request. */
+  /** Undefined when the event has no pull request. */
   pullRequest: PullRequest | undefined;
 }
 
@@ -90,8 +91,9 @@ export async function run(
         `${PROPERTY} is '${threshold.unknown}', which is not a known value`,
       );
     }
-    // An opted-out repository still connects, to take back an auto-merge the
-    // App set up before the opt-out. With no App to connect, it just skips.
+    // A repository that opted out still connects, to take back an auto-merge
+    // that the App set up before the opt-out. With no App to connect, it only
+    // skips.
     const disabled = threshold === 'disabled';
     const disabledReason = `${PROPERTY} is disabled on this repository`;
 
@@ -118,7 +120,7 @@ export async function run(
       const state = await writer.state(pr.number);
       // A newer commit has its own run, which takes it back.
       if (state.headSha !== pr.headSha) return skip(log, disabledReason);
-      // Awaited, so a failed call lands in the catch below.
+      // With `await`, a failed call goes to the catch below.
       return await retract(writer, state, log, disabledReason);
     }
 
@@ -212,12 +214,15 @@ const RETRACTED: Record<Retraction, string> = {
 };
 
 /**
- * Skips, and first takes back what this App set up on an earlier head of a
- * pull request that no longer qualifies: Dependabot can rebuild a pull
- * request in place, so a patch update the App set to auto-merge can turn
- * into a major one. A person's auto-merge is left alone. Neither call takes
- * an expected head, so a commit pushed meanwhile loses its auto-merge too;
- * that errs toward not merging, and the run for that commit decides again.
+ * Skips, but first takes back what this App set up on an earlier head of a
+ * pull request that does not qualify now. Dependabot can rebuild a pull
+ * request in place. Thus a patch update that the App set to auto-merge can
+ * become a major update. This function does not change the auto-merge of a
+ * person.
+ *
+ * Neither call takes an expected head. Thus a commit that arrives during the
+ * run also loses its auto-merge. That mistake causes no merge, and the run
+ * for that commit decides again.
  */
 async function retract(
   writer: Writer,

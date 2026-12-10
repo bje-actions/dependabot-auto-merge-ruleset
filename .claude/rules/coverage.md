@@ -6,5 +6,5 @@ paths:
 
 # Coverage
 
-Never lower a threshold, and never add a `v8 ignore` comment to reach one; exclusion by file
-name in `vitest.config.mts` with a stated reason is the only relief.
+Never lower a threshold. Never add a `v8 ignore` comment to reach one. The only relief is to
+exclude a file by name in `vitest.config.mts` and give the reason.

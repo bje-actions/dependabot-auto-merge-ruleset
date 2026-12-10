@@ -1,10 +1,11 @@
 version: 2
 updates:
-  # fix(deps): so a dependency bump releases a patch through
-  # brianespinosa/release-action, which rewrites the title to feat(deps)!: on a
-  # major bump. A runtime npm bump changes dist/, which is what consumers run,
-  # so it is a release, not a chore. devDependency and github-actions bumps use
-  # the same prefix, so they release too, with dist/ unchanged.
+  # The fix(deps): prefix makes a dependency bump release a patch through
+  # brianespinosa/release-action. On a major bump, release-action changes the
+  # title to feat(deps)!:. A runtime npm bump changes dist/, and consumers run
+  # dist/. So it is a release, not a chore. devDependency and github-actions
+  # bumps use the same prefix. So they also make a release, with no change to
+  # dist/.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -21,13 +22,15 @@ updates:
     commit-message:
       prefix: "fix(deps):"
     cooldown:
-      # Wait this long after a release before opening an update PR (supply-chain
-      # hardening + fewer churny PRs). Keep default-days at or above the pnpm
-      # minimumReleaseAge in pnpm-workspace.yaml (7200 min = 5 days) so every
-      # version Dependabot proposes is already old enough for pnpm to install;
-      # dropping below 5 days can break frozen-lockfile installs in CI.
+      # Dependabot waits this long after a release before it opens an update
+      # PR. This makes the supply chain safer and gives fewer PRs that change
+      # often. Keep default-days at or above the pnpm minimumReleaseAge in
+      # pnpm-workspace.yaml (7200 min = 5 days). Then each version that
+      # Dependabot proposes is already old enough for pnpm to install. A
+      # value below 5 days can break frozen-lockfile installs in CI.
       default-days: 7
     ignore:
-      # The action runs on the node24 runtime; keep the types on the same major.
+      # The action runs on the node24 runtime. Keep the types on the same
+      # major version.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

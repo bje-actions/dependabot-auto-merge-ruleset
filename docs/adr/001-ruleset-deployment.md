@@ -4,84 +4,96 @@ Date: 2026-12-09. Status: Accepted.
 
 ## Context
 
-Four repositories each carried a copy of `dependabot-auto-merge.yml` using the `bje-merge`
-App: bje-co/bje.co, bork-ltd/catalog, bork-ltd/farm and bork-ltd/shippo-packing-slips. The
-goal is one check, required by an org or enterprise ruleset, that approves and auto-merges
-Dependabot pull requests everywhere, and that also works for orgs in other enterprises and
-outside any enterprise.
+Four repositories each had a copy of `dependabot-auto-merge.yml` that used the `bje-merge`
+App. These were bje-co/bje.co, bork-ltd/catalog, bork-ltd/farm and
+bork-ltd/shippo-packing-slips. The goal is one check that an org or enterprise ruleset requires.
+This check approves and auto-merges Dependabot pull requests everywhere. It also operates for
+orgs in other enterprises and for orgs outside an enterprise.
 
 ## Decision
 
-- A TypeScript action in this public repository, plus the workflow a ruleset requires,
-  deployed the same way as `bje-actions/conflict-label` (its ADR 0001) and
-  `bje-actions/mermaid-preview`. TypeScript over a shell workflow because eighteen skip paths
-  need tests, and the enterprise Code Coverage ruleset asks for 95% that vitest measures.
-- **It never fails.** A ruleset workflow runs on every pull request, and an org outside an
-  enterprise has no `evaluate` mode, so the check is required and must not block. The action
-  never calls `setFailed`; errors become a warning and `outcome=failed-open`. The step has
-  `continue-on-error: true` in case the bundle itself crashes, and the action resolves at 4
-  minutes, inside the 5 minute job timeout. The rulesets are `active` to prove the contract.
-- **It acts only when a repository has its own gates.** A repository ruleset requiring status
-  checks on the base branch (inherited rulesets do not count), a CODEOWNERS file, and
-  auto-merge or a merge queue.
-  Without them, an approval and auto-merge would merge an untested update.
+- A TypeScript action in this public repository, plus the workflow that a ruleset requires. We
+  deploy them the same way as `bje-actions/conflict-label` (its ADR 0001) and
+  `bje-actions/mermaid-preview`. We use TypeScript and not a shell workflow because sixteen
+  skip paths need tests. Also, the enterprise Code Coverage ruleset requires 95%, and vitest
+  measures it.
+- **It never fails.** A ruleset workflow runs on every pull request. An org outside an
+  enterprise has no `evaluate` mode. Because of this, the ruleset must require the check, and
+  the check must not block.
+  - The action never calls `setFailed`. Errors become a warning and `outcome=failed-open`.
+  - The step has `continue-on-error: true` for a crash of the bundle itself. The action
+    resolves at 4 minutes, inside the 5 minute job timeout.
+  - The rulesets are `active` to prove the contract.
+- **It acts only when a repository has its own gates.** Without them, an approval and
+  auto-merge can merge an untested update. The gates are:
+  - A repository ruleset that requires status checks on the base branch. Inherited rulesets do
+    not count.
+  - A CODEOWNERS file.
+  - Auto-merge or a merge queue.
 - **The App is an input, not a fixed secret name.** `app-client-id` and `app-private-key` are
-  required inputs, so every caller names them, but an empty value (an org without the secret)
-  is a skip. In bje the workflow reads `GH_APP_CLIENT_ID` and `GH_APP_PRIVATE_KEY`; other
-  enterprises call the action with their own names.
+  required inputs. Because of this, each caller names them. But an empty value (an org without
+  the secret) causes a skip. In bje, the workflow reads `GH_APP_CLIENT_ID` and
+  `GH_APP_PRIVATE_KEY`. Other enterprises call the action with their own names.
 - **Octokit, not the gh CLI.** `gh pr merge --auto` is the GraphQL `enablePullRequestAutoMerge`
-  mutation (cli/cli `pkg/cmd/pr/merge/http.go`): no merge method with a merge queue, a direct
-  `mergePullRequest` when the pull request is already mergeable. The action does the same, so
-  auto-merge and merge queues behave as with gh. Dependabot bases its pull requests on the
-  default branch or its `target-branch`, never on another pull request, so stacks need nothing;
-  every rule check reads the pull request's base ref.
-- **The update type comes from the commit message**, the metadata block that
-  `dependabot/fetch-metadata` parses, read through the commits API. A custom property,
-  `dependabot-auto-merge-semver`, sets the highest type that merges; unset means `major`.
-- **It takes back only what it set up.** Dependabot can rebuild a pull request in place, so
-  an update the App set to auto-merge can later exceed the threshold, lose its semver update
-  type, or land on a repository that has since set the property to `disabled`. Then the action
-  turns off the auto-merge (`disablePullRequestAutoMerge`) and dequeues the pull request
-  (`dequeuePullRequest`), but only when the actor that set it up (`autoMergeRequest.enabledBy`,
-  `mergeQueueEntry.enqueuer`) is a `Bot` whose login is the App's slug. bork-ltd/catalog and
-  bork-ltd/farm show `enabledBy` as `Bot` `bje-merge` on the auto-merges the old workflow set.
-  A person's `gh pr merge --auto` is a deliberate choice and stays. It dequeues as well because
-  GitHub's merge queue docs do not say a push removes a queued pull request. Neither mutation
-  takes an expected head, so the action does not act when the head moved: the run for the new
-  commit decides. A push in the gap after its read can still lose its auto-merge, which errs
-  toward not merging. The App's approval stays; with no auto-merge it merges nothing by
-  itself.
+  mutation (cli/cli `pkg/cmd/pr/merge/http.go`). It gives no merge method with a merge queue,
+  and uses a direct `mergePullRequest` when the pull request is already mergeable. Because the
+  action does the same, auto-merge and merge queues operate as with gh. Dependabot bases its
+  pull requests on the default branch or its `target-branch`, never on another pull request.
+  Because of this, stacks need nothing, and each rule check reads the base ref of the pull
+  request.
+- **The update type comes from the commit message.** It is the metadata block that
+  `dependabot/fetch-metadata` parses. The action reads it through the commits API. A custom
+  property, `dependabot-auto-merge-semver`, sets the highest type that merges. No value means
+  `major`.
+- **It takes back only what it set up.** Dependabot can rebuild a pull request in place. Then an
+  update that the App set to auto-merge can go above the threshold. It can also lose its semver
+  update type. Or the repository can set the property to `disabled` after the auto-merge.
+  - In these cases, the action turns off the auto-merge (`disablePullRequestAutoMerge`). It
+    also dequeues the pull request (`dequeuePullRequest`). It does this only when the actor that
+    set it up (`autoMergeRequest.enabledBy`, `mergeQueueEntry.enqueuer`) is a `Bot`. The login of
+    that `Bot` must be the slug of the App. bork-ltd/catalog and bork-ltd/farm show `enabledBy`
+    as `Bot` `bje-merge` on the auto-merges from the old workflow.
+  - The action does not change a `gh pr merge --auto` from a person, because the person chose
+    it. The action also dequeues, because GitHub's merge queue docs do not say that a push
+    removes a queued pull request.
+  - Neither mutation takes an expected head. Because of this, the action does not act when the
+    head moved, and the run for the new commit decides. A push in the gap after its read can
+    still lose its auto-merge. If this occurs, the error is on the side of no merge.
+  - The action does not remove the App's approval. With no auto-merge, that approval merges
+    nothing by itself.
 - **The author gate is the pull request author**, not `github.actor`. The per-repository
-  workflows it replaces gate the same way: a person pushing a lockfile fix to a Dependabot
-  branch must not drop the pull request out of auto-merge.
+  workflows that it replaces have the same gate. A person can push a lockfile fix to a
+  Dependabot branch. That push must not remove the pull request from auto-merge.
 
 ## Verified before the decision
 
 - Dependabot `pull_request_target` runs get org Actions secrets (bork-ltd/catalog run
   48029048852 minted the bje-merge token as `dependabot[bot]`).
-- `GET /repos/{r}/codeowners/errors` answers 404 without a CODEOWNERS file and
+- `GET /repos/{r}/codeowners/errors` returns 404 without a CODEOWNERS file and
   `{"errors":[]}` with one.
-- `GET /repos/{r}/rules/branches/{branch}` reports each active rule's `ruleset_source_type`.
+- `GET /repos/{r}/rules/branches/{branch}` gives the `ruleset_source_type` of each active rule.
 
 ## Open, to verify in the sandbox rollout
 
-- Whether a ruleset-required workflow gets the target org's Actions secrets. Until verified
-  the action passes with "no App credentials", which is the designed fallback.
+- Does a workflow that a ruleset requires get the Actions secrets of the target org? Until we
+  verify this, the action passes with "no App credentials". This is the fallback in the design.
 - The take-back mutations, `disablePullRequestAutoMerge` and `dequeuePullRequest`, have not
-  run against GitHub. To verify: that `mergeQueueEntry.enqueuer` is the App when its
-  auto-merge put the pull request in the queue, that the disable succeeds on a queued pull
-  request (if it throws, the run fails open before the dequeue), and that the App's
-  permissions cover the dequeue.
+  run against GitHub. Verify these items:
+  - `mergeQueueEntry.enqueuer` is the App when its auto-merge put the pull request in the
+    queue.
+  - The disable is successful on a queued pull request. If it throws, the run fails open before
+    the dequeue.
+  - The permissions of the App include the dequeue.
 
 ## Consequences
 
-- A change to the action merged to `main` here reaches every pull request in every targeted
-  repository on the next `v1` move. A change to `.github/workflows/dependabot-auto-merge-ruleset.yml`
-  reaches them as soon as it merges: the rulesets require that file at `refs/heads/main`. CI
-  runs typecheck, lint, tests at 100% coverage, a dist-matches-source check, and a smoke run
-  of the pull request's own build.
-- The ruleset workflow pins `@v1`. `continue-on-error` does not cover an action that cannot
-  be resolved: that job fails in setup and, under an `active` ruleset, blocks. Create a ruleset
-  only after `v1` exists (the first release is `v1.0.0`), and never delete the tag.
-- The per-repository workflows are removed once the ruleset is active. Repositories that set no
+- After a change to the action merges to `main` here, the next `v1` move applies it. It then
+  reaches every pull request in every target repository. A change to
+  `.github/workflows/dependabot-auto-merge-ruleset.yml` reaches them immediately when it merges.
+  The rulesets require that file at `refs/heads/main`. CI runs typecheck, lint, tests at 100%
+  coverage, a dist-matches-source check, and a smoke run of the pull request's own build.
+- The ruleset workflow pins `@v1`. `continue-on-error` does not apply when GitHub cannot resolve
+  the action. That job fails in setup, and with an `active` ruleset, the job then blocks. Create
+  a ruleset only after `v1` exists (the first release is `v1.0.0`). Never delete the tag.
+- We remove the per-repository workflows after the ruleset is active. Repositories that set no
   custom property merge every semver level.

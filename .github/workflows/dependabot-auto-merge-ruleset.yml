@@ -1,35 +1,37 @@
 name: Dependabot auto-merge ruleset
 
-# The workflow an org or enterprise ruleset requires on every pull request
-# (rule type "workflows", see rulesets/). A ruleset ignores the file's own
-# event filters and runs it on every pull request, so the action itself
-# decides, and passes with a notice on every pull request it skips: any
-# author but dependabot[bot], a repository without the App secrets, and the
+# An org or enterprise ruleset requires this workflow on every pull request
+# (rule type "workflows", see rulesets/). A ruleset ignores the event filters
+# in this file and runs it on every pull request. So the action itself
+# decides. It passes with a notice on each pull request that it skips. It
+# skips pull requests from all authors other than dependabot[bot], and pull
+# requests in a repository without the App secrets. It also skips for the
 # other gates in README.md.
 #
-# This check must never block a pull request, including under an `active`
-# ruleset (an org outside an enterprise has no `evaluate` mode):
-# - the action never fails, it reports skipped or failed-open instead;
+# This check must never block a pull request. This rule also applies under
+# an `active` ruleset (an org outside an enterprise has no `evaluate` mode):
+# - the action never fails. It reports skipped or failed-open instead;
 # - continue-on-error keeps the job green if the action itself crashes;
-# - the action gives up after 4 minutes, inside the job timeout below.
+# - the action stops after 4 minutes, before the job timeout below.
 #
 # pull_request_target, not pull_request: a Dependabot pull_request run gets no
-# Actions secrets, so it could not use the App. Safe here because nothing
-# checks out or runs pull request content; every read is an API call.
-# merge_group is accepted so a merge queue is not blocked, and skipped.
+# Actions secrets, so it cannot use the App. This is safe here because no step
+# checks out or runs pull request content. Each read is an API call. The
+# workflow accepts merge_group so that it does not block a merge queue. The
+# job then skips merge_group.
 on:
   pull_request_target:
   merge_group:
 
 permissions:
-  contents: read # custom property, branch rules, CODEOWNERS presence
+  contents: read # custom property, branch rules, if CODEOWNERS exists
   pull-requests: read # the pull request commits, for the semver update type
 
 jobs:
   auto-merge:
     name: Dependabot auto-merge ruleset
     if: github.event_name != 'merge_group'
-    # One bundled JS action and no checkout: the smallest runner is plenty.
+    # One bundled JS action and no checkout: the smallest runner is enough.
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:

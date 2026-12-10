@@ -3,7 +3,10 @@ import { type StateResponse, stateOf } from '../src/state';
 
 const HEAD = '82c593e2b8484730da698167fd4b151ee16041d2';
 
-/** The STATE_QUERY answer for bork-ltd/catalog#610, set to auto-merge by bje-merge. */
+/**
+ * The `STATE_QUERY` answer for bork-ltd/catalog#610. bje-merge set this pull
+ * request to auto-merge.
+ */
 function response(
   overrides: Partial<StateResponse['repository']['pullRequest']> = {},
 ): StateResponse {

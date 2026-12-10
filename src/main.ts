@@ -1,17 +1,20 @@
-// Entry point. Reads the inputs and the event, wires the adapters, and sets
-// the outputs. It never calls core.setFailed: a ruleset may require this
-// check, and it must never block a pull request.
+// The entry point. It reads the inputs and the event, connects the adapters,
+// and sets the outputs. It does not call core.setFailed. A ruleset can
+// require this check, and the check must not block a pull request.
 import * as core from '@actions/core';
 import { context } from '@actions/github';
 import { connector, createReader, messageOf } from './github';
 import { type Result, run } from './run';
 
-/** Below the workflow's 5 minute job timeout, which would fail the check. */
+/**
+ * Less than the 5 minute timeout of the workflow job. If the job gets to
+ * that timeout, the check fails.
+ */
 const DEADLINE_MS = 4 * 60 * 1000;
 
 async function main(): Promise<Result> {
-  // Not { required: true }: an org without the secrets passes an empty
-  // string, and that is a skip, not an error.
+  // No { required: true }: an org without the secrets gives an empty string.
+  // That is a skip, not an error.
   const credentials = {
     clientId: core.getInput('app-client-id').trim(),
     privateKey: core.getInput('app-private-key').trim(),
@@ -79,11 +82,12 @@ Promise.race([main(), timeout.promise])
       timeout.clear();
       await report(result);
     } catch (error) {
-      // setOutput writes a file and can throw; that must not fail the step.
+      // setOutput writes a file and can throw. That must not make the step
+      // fail.
       core.warning(`Could not report the result: ${messageOf(error)}`);
     }
   })
-  // Last in the chain, so it runs even when a handler above throws, and
-  // exits before an unhandled rejection could set a non-zero code. The
-  // deadline may also have won while a request is still in flight.
+  // This is last in the chain. Thus it runs also when a handler above throws.
+  // It exits before an unhandled rejection can set a non-zero code. Also, the
+  // time limit can end the race while a request is not complete.
   .finally(() => process.exit(0));

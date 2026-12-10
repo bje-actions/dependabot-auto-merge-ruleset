@@ -78,7 +78,8 @@ describe('run: the gates, each skip with a notice and no write', () => {
     expect(log.warnings).toEqual([]);
     expect(pr.approvedBy).toEqual([]);
     expect(pr.autoMerge).toBeNull();
-    // The App connects, to take back an earlier auto-merge, and is revoked.
+    // The App connects to take back an earlier auto-merge. Then the run
+    // revokes its token.
     expect(pr.revoked).toBe(true);
   });
 
@@ -180,7 +181,8 @@ describe('run: the gates, each skip with a notice and no write', () => {
       reason: 'main has no CODEOWNERS file',
     });
     expect(pr.approvedBy).toEqual([]);
-    // After the App connects, and its token is still revoked.
+    // This skip comes after the App connects, and the run still revokes its
+    // token.
     expect(pr.revoked).toBe(true);
   });
 

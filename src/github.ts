@@ -1,8 +1,8 @@
-// The Octokit adapter: every GitHub call the action makes, behind the two
-// interfaces `run.ts` consumes, so `run.ts` is tested against a fake. The
-// smoke job in ci.yml reaches only `customProperty`, on a Dependabot pull
-// request; the sandbox rollout exercises the rest. Nothing here checks out
-// the repository: every read is an API call.
+// The Octokit adapter. It holds all GitHub calls that the action makes,
+// behind the two interfaces that `run.ts` uses. Thus the tests for `run.ts`
+// use a fake. On a Dependabot pull request, the smoke job in ci.yml gets to
+// `customProperty` only. The sandbox rollout tests the other calls. This
+// file does not check out the repository: each read is an API call.
 import * as core from '@actions/core';
 import { getOctokit } from '@actions/github';
 import { createAppAuth } from '@octokit/auth-app';
@@ -18,8 +18,9 @@ import {
 } from './state';
 
 /**
- * How many times a rate limited request is retried before giving up. A wait
- * over 60 seconds also gives up, to stay inside the 4 minute deadline.
+ * The maximum number of retries for a request that gets a rate limit. The
+ * client also stops when the wait is more than 60 seconds. This keeps the run
+ * in the time limit of 4 minutes.
  */
 export const MAX_RATE_LIMIT_RETRIES = 2;
 
@@ -28,49 +29,53 @@ export interface Repo {
   repo: string;
 }
 
-/** Reads made with the workflow token: `contents: read`, `pull-requests: read`. */
+/**
+ * Reads with the workflow token: `contents: read`, `pull-requests: read`.
+ */
 export interface Reader {
   /**
-   * The repository's raw value for a custom property (a string, an array or
-   * null), or null when it has none. `thresholdOf` decides what it means.
+   * The unchanged value of a custom property of the repository: a string,
+   * an array or null. It is null when the repository has no value.
+   * `thresholdOf` finds what the value means.
    */
   customProperty(name: string): Promise<unknown>;
-  /** Active rules on a branch, from every level. */
+  /** The active rules on a branch, from all levels. */
   branchRules(branch: string): Promise<BranchRule[]>;
-  /** Whether a CODEOWNERS file exists at the ref. The file is not read. */
+  /** True when a CODEOWNERS file is at the ref. This call does not read it. */
   hasCodeowners(ref: string): Promise<boolean>;
-  /** Commit messages of the pull request, oldest first. */
+  /** The commit messages of the pull request, with the oldest first. */
   commitMessages(number: number): Promise<string[]>;
 }
 
-/** Calls made as the GitHub App. */
+/** The calls that the action makes as the GitHub App. */
 export interface Writer {
   readonly slug: string;
   state(number: number): Promise<PullRequestState>;
   approve(number: number, headSha: string): Promise<void>;
   /**
-   * A null method lets a merge queue decide. Pinned to `headSha`: GitHub
-   * refuses when the head is no longer that commit, the call throws, and the
-   * run fails open, leaving the newer commit to its own run.
+   * A null method lets a merge queue select the method. The call has a pin
+   * to `headSha`. If the head is not that commit now, GitHub does not accept
+   * the call. Then the call throws and the run fails open. The newer commit
+   * gets its own run.
    */
   enableAutoMerge(
     pullRequestId: string,
     method: MergeMethod | null,
     headSha: string,
   ): Promise<void>;
-  /** Pinned to `headSha` the same way as `enableAutoMerge`. */
+  /** This call has the same pin to `headSha` as `enableAutoMerge`. */
   merge(
     pullRequestId: string,
     method: MergeMethod,
     headSha: string,
   ): Promise<void>;
-  /** Not pinned: GitHub takes no expected head for it. */
+  /** This call has no pin: GitHub takes no expected head for it. */
   disableAutoMerge(pullRequestId: string): Promise<void>;
-  /** Takes the pull request out of the merge queue. Not pinned either. */
+  /** Removes the pull request from the merge queue. This call has no pin. */
   dequeue(pullRequestId: string): Promise<void>;
   /**
-   * Best effort, with a warning on failure: the token expires within the
-   * hour regardless.
+   * Best effort: a failure gives a warning only. The token expires in less
+   * than one hour, also when this call fails.
    */
   revoke(): Promise<void>;
 }
@@ -112,7 +117,8 @@ function octokitFor(token: string): ReturnType<typeof getOctokit> {
 }
 
 export function createReader(token: string, repo: Repo): Reader {
-  // Built on first use, so a run that skips before any read never needs a token.
+  // `lazy` makes the client at first use. Thus a run that skips before its
+  // first read needs no token.
   let client: ReturnType<typeof getOctokit> | undefined;
   const lazy = () => {
     client ??= octokitFor(token);
@@ -157,7 +163,7 @@ export function createReader(token: string, repo: Repo): Reader {
           });
           return true;
         } catch (error) {
-          // 404 is the answer for "no CODEOWNERS file", not a failure.
+          // A 404 means "no CODEOWNERS file". It is not a failure.
           if (statusOf(error) === 404) return false;
           throw error;
         }
@@ -176,8 +182,8 @@ export function createReader(token: string, repo: Repo): Reader {
 }
 
 /**
- * Mints an installation token for this repository only. The client ID works
- * where `@octokit/auth-app` asks for an App ID.
+ * Makes a token for the installation, for this repository only. You can use
+ * the client ID where `@octokit/auth-app` asks for an App ID.
  */
 export function connector(repo: Repo): Connect {
   return async ({ clientId, privateKey }) => {
@@ -283,7 +289,10 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
   };
 }
 
-/** Rethrow with the call named, so a bare Octokit message says what failed. */
+/**
+ * Throws the error again with the name of the call. An Octokit message alone
+ * does not tell what failed.
+ */
 async function describe<T>(what: string, call: () => Promise<T>): Promise<T> {
   try {
     return await call();

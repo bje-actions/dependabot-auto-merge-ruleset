@@ -6,6 +6,7 @@ paths:
 
 # action.yml contract
 
-Inputs and outputs are a published contract. Adding one is a `feat`; removing or renaming one is
-a breaking change. The README inputs and outputs tables mirror `action.yml` (names, defaults and
-wording) and change with it. `CONTRIBUTING.md` has the Marketplace constraints on the file.
+Inputs and outputs are a published contract. A new input or output is a `feat`. If you remove
+or rename one, it is a breaking change. The inputs table and the outputs table in the README
+show the same names, defaults and wording as `action.yml`. They change with it.
+`CONTRIBUTING.md` has the Marketplace limits for the file.

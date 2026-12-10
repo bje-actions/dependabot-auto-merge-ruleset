@@ -1,14 +1,14 @@
 name: Release
 
-# brianespinosa/release-action: git-cliff computes the next semver from the
-# conventional-commit squash titles since the last tag, creates the GitHub
-# release, and force-moves the vN and vN.M alias tags. It assumes squash-only
-# merges (set on this repository) and runs the Dependabot major-bump title
-# rewrite on pull_request_target.
+# brianespinosa/release-action: git-cliff calculates the next semver from the
+# conventional-commit squash titles since the last tag. It creates the GitHub
+# release and force-moves the vN and vN.M alias tags. It expects squash-only
+# merges (set on this repository). On pull_request_target, it rewrites the
+# title of a Dependabot major bump.
 #
-# The first Marketplace listing has to be made once by hand: draft a release
-# in the GitHub UI with "Publish this Action to the GitHub Marketplace" ticked.
-# See CONTRIBUTING.md, Marketplace.
+# You must make the first Marketplace listing manually, one time. Draft a
+# release in the GitHub UI and select "Publish this Action to the GitHub
+# Marketplace". See CONTRIBUTING.md, Marketplace.
 
 on:
   push:

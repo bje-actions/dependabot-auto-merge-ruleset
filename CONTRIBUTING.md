@@ -1,7 +1,7 @@
 # Contributing
 
-`README.md` holds only what a consumer needs. `docs/adr/` records why the action works the way
-it does.
+`README.md` contains only the information that a consumer needs. `docs/adr/` tells why the
+action operates as it does.
 
 ## Development
 
@@ -13,24 +13,27 @@ pnpm lint
 pnpm build       # writes dist/, which is committed; CI refuses a stale dist
 ```
 
-Commits and pull request titles follow Conventional Commits; the title becomes the squash
-commit and decides the release version. Never commit with `--no-verify`.
+Commits and pull request titles use Conventional Commits. The title becomes the squash commit
+and sets the release version. Never commit with `--no-verify`.
 
 ## Releases
 
-Releases are cut by [`brianespinosa/release-action`](https://github.com/brianespinosa/release-action)
-on every push to `main`: the next semver comes from the conventional-commit squash titles since
-the last tag (`feat` minor, `feat(scope)!:` major, `fix`, `docs`, `refactor` and `perf` patch;
-`chore`, `ci`, `test`, `style` and `build` do not release), and the `v1` and `v1.N` alias tags
-move with each release. Squash merge is the only merge method enabled on this repository, which
-that workflow requires.
+[`brianespinosa/release-action`](https://github.com/brianespinosa/release-action) makes a
+release on every push to `main`. The next semver comes from the conventional-commit squash
+titles after the last tag. A `feat` gives a minor release, and `feat(scope)!:` gives a major
+release. `fix`, `docs`, `refactor` and `perf` give a patch release. `chore`, `ci`, `test`,
+`style` and `build` do not make a release. The `v1` and `v1.N` alias tags move with each
+release.
 
-`.github/workflows/dependabot-auto-merge-ruleset.yml` uses `@v1`, so a release reaches every
-repository the ruleset targets on the next pull request there. The rulesets require that
-workflow file at `refs/heads/main`, so a change to the file itself reaches them as soon as it
-merges, before any release.
+Squash merge is the only merge method that this repository allows. The release workflow
+requires this.
+
+`.github/workflows/dependabot-auto-merge-ruleset.yml` uses `@v1`. Because of this, a release
+reaches each repository that the ruleset targets at the next pull request there. The rulesets
+require that workflow file at `refs/heads/main`. Because of this, a change to the file itself
+reaches them immediately when it merges, before a release.
 
 ## Marketplace
 
-The Marketplace validates `action.yml` at the release's commit: the description must be under
-125 characters, and `branding` takes a Feather icon name and one of nine named colors.
+The Marketplace checks `action.yml` at the commit of the release. The description must be less
+than 125 characters. `branding` takes a Feather icon name and one of nine named colors.

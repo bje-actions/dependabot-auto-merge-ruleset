@@ -6,7 +6,10 @@ import type { PullRequestState } from '../src/state';
 export const SLUG = 'bje-merge';
 export const HEAD = 'abc123';
 
-/** A Dependabot commit message with the metadata block, one entry per update type. */
+/**
+ * A Dependabot commit message with the metadata block. The block has one
+ * entry for each update type.
+ */
 export function message(...updateTypes: string[]): string {
   const entries = updateTypes
     .map(
@@ -47,7 +50,7 @@ export const STATUS_CHECKS: BranchRule = {
 };
 
 export interface World {
-  /** The raw custom property value, as the API returns it. */
+  /** The value of the custom property, as the API gives it. */
   property?: unknown;
   rules?: BranchRule[];
   codeowners?: boolean;
@@ -55,9 +58,15 @@ export interface World {
   connectError?: unknown;
   readError?: unknown;
   writeError?: unknown;
-  /** A commit pushed after the first state read: later reads see it as the head. */
+  /**
+   * A commit that arrives after the first state read. Later reads show it as
+   * the head.
+   */
   pushedDuringRun?: string;
-  /** A commit pushed after the last state read, just before the first pinned write. */
+  /**
+   * A commit that arrives after the last state read, immediately before the
+   * first pinned write.
+   */
   pushedBeforeWrite?: string;
   /** Auto-merge already on the pull request when the run starts. */
   autoMerge?: Outcome['autoMerge'];
@@ -74,27 +83,30 @@ export interface World {
 /** What is on the pull request after the run. */
 export interface Outcome {
   approvedBy: string[];
-  /** The commit the App's approval is on. */
+  /** The commit that has the approval of the App. */
   approvedSha: string | null;
-  /** The auto-merge request: its method (`queue` for none), and the App that set it. */
+  /**
+   * The auto-merge request: its method (`queue` for none), and the App that
+   * set it.
+   */
   autoMerge: { method: MergeMethod | 'queue'; app: string | null } | null;
   /** The merge queue entry, and the App that queued it. */
   queued: { app: string | null } | null;
   mergedWith: MergeMethod | null;
   revoked: boolean;
-  /** The mergeStateStatus an approval moves the pull request to. */
+  /** The `mergeStateStatus` that the pull request gets after an approval. */
   afterApproval: string;
 }
 
 /**
- * A fake of the one system boundary, the GitHub API, that holds the pull
- * request in memory so a test asserts what is on it afterwards rather than
- * which calls were made.
+ * A fake of the only system boundary, the GitHub API. It keeps the pull
+ * request in memory. Thus a test asserts what is on the pull request after
+ * the run, not which calls the run made.
  */
 export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
   const base = world.state ?? {};
-  // Auto-merge and the queue live only in `autoMerge` and `queued`; every
-  // state read derives from them, so a write is seen by the next read.
+  // Auto-merge and the queue are only in `autoMerge` and `queued`. Each state
+  // read comes from them, so the next read shows a write.
   const pr: Outcome & {
     state: Omit<PullRequestState, 'approvers' | 'merge'> & {
       merge: Pick<PullRequestState['merge'], 'mergeStateStatus' | 'settings'>;
@@ -128,7 +140,10 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
     if (world.writeError !== undefined) throw world.writeError;
     change();
   };
-  /** As GitHub's expectedHeadOid: refuse a write for a head that is not the current one. */
+  /**
+   * Like `expectedHeadOid` on GitHub: do not accept a write for a head that
+   * is not the current head.
+   */
   const pinned = async (headSha: string, change: () => void) => {
     if (world.pushedBeforeWrite !== undefined) {
       pr.state.headSha = world.pushedBeforeWrite;
@@ -177,8 +192,9 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
       pinned(sha, () => {
         pr.mergedWith = method;
       }),
-    // Stricter than GitHub may be: refuse when there is nothing to undo, so a
-    // test fails if the run calls either one without cause.
+    // This fake can be stricter than GitHub. It does not accept a call when
+    // there is nothing to undo. Thus a test fails if the run calls one of the
+    // two without a cause.
     disableAutoMerge: () =>
       write(() => {
         if (pr.autoMerge === null) throw new Error('auto-merge is not on');

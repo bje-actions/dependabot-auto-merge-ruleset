@@ -50557,8 +50557,8 @@ throttling.triggersNotification = triggersNotification;
 // EXTERNAL MODULE: ./node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/index.js
 var dist = __nccwpck_require__(8009);
 ;// CONCATENATED MODULE: ./build/metadata.js
-// Reads the semver update type from the metadata block Dependabot writes into
-// its commit message, the same source `dependabot/fetch-metadata` parses:
+// Reads the semver update type from the metadata block that Dependabot writes
+// into its commit message. `dependabot/fetch-metadata` parses the same source:
 //
 //   ---
 //   updated-dependencies:
@@ -50567,17 +50567,24 @@ var dist = __nccwpck_require__(8009);
 //     update-type: version-update:semver-minor
 //   ...
 //
-// No checkout is involved: the messages come from the pull request commits API.
+// This file does not use a checkout. The messages come from the API that
+// lists the commits of a pull request.
 
 const UPDATE_TYPES = ['patch', 'minor', 'major'];
 const BLOCK = /^-{3}\s*\n(updated-dependencies:\s*\n[\s\S]*?)^\.{3}\s*$/m;
 const SEMVER = /^version-update:semver-(patch|minor|major)$/;
 /**
- * The highest update type across every dependency in the first commit
- * message that carries a metadata block; later blocks are not read. Null
- * when no message carries a block, or when that block does not parse, lists
- * no dependencies, or has a dependency with no semver update type: an update
- * the action cannot classify is left to a human rather than guessed.
+ * The highest update type of all dependencies in the first commit message
+ * that has a metadata block. The function does not read the blocks after
+ * that one. The result is null when:
+ *
+ * - no message has a block
+ * - the block does not parse
+ * - the block lists no dependencies
+ * - a dependency has no semver update type.
+ *
+ * The action does not guess an update type that it cannot classify. It
+ * leaves that update to a person.
  */
 function updateTypeOf(messages) {
     for (const message of messages) {
@@ -50607,29 +50614,31 @@ function highestOf(block) {
             return null;
         highest = Math.max(highest, UPDATE_TYPES.indexOf(level));
     }
-    // Non-empty and every entry matched, so highest is a valid index.
+    // The list is not empty and all entries match, so `highest` is a valid
+    // index.
     return UPDATE_TYPES[highest];
 }
 
 ;// CONCATENATED MODULE: ./build/policy.js
-// The pure decisions: which custom property value means what, which branch
-// rules satisfy the gates, and how to merge. No I/O here.
+// The pure decisions: the meaning of each custom property value, the branch
+// rules that pass the gates, and how to merge. This file has no I/O.
 
 const PROPERTY = 'dependabot-auto-merge-semver';
 const DEPENDABOT = 'dependabot[bot]';
 /**
- * The raw value of one property from `GET /repos/{o}/{r}/properties/values`,
- * whatever its type, or null when the repository has none. It is passed on
- * as is: reading an array as unset would merge every semver level.
+ * The unchanged value of one property from
+ * `GET /repos/{o}/{r}/properties/values`. The value can be of any type. It
+ * is null when the repository has no value. The function gives the value as
+ * is: if the action reads an array as unset, it merges all semver levels.
  */
 function propertyValueOf(entries, name) {
     const found = entries.find((entry) => entry.property_name === name);
     return found === undefined ? null : found.value;
 }
 /**
- * Unset means `major`: every semver update merges. A value that is not a
- * string (a multi-select property returns an array) is unknown, not unset,
- * so it skips rather than merging everything.
+ * Unset means `major`: all semver updates merge. A value that is not a
+ * string is unknown, not unset. For example, a multi-select property gives
+ * an array. Thus the action skips, and does not merge all updates.
  */
 function thresholdOf(value) {
     if (value === null || value === undefined || value === '')
@@ -50646,9 +50655,10 @@ function isWithin(update, threshold) {
     return UPDATE_TYPES.indexOf(update) <= UPDATE_TYPES.indexOf(threshold);
 }
 /**
- * A ruleset on the repository itself that requires status checks. Inherited
- * rulesets do not count: the repository has to require its own checks, or
- * an approval and auto-merge would merge an untested update (ADR 001).
+ * True when a ruleset on the repository itself requires status checks.
+ * Rulesets from a higher level do not count. The repository must require its
+ * own checks. If not, an approval and auto-merge can merge an update that
+ * has no tests (ADR 001).
  */
 function hasRepoStatusChecks(rules) {
     return rules.some((rule) => rule.type === 'required_status_checks' &&
@@ -50668,10 +50678,17 @@ function methodOf(settings) {
     return null;
 }
 /**
- * What `gh pr merge --auto` does (cli/cli pkg/cmd/pr/merge): with a merge
- * queue, enable auto-merge with no method and the pull request joins the
- * queue; a pull request that can merge now merges directly, because the API
- * refuses auto-merge on one in a clean state; anything else gets auto-merge.
+ * The plan that matches what `gh pr merge --auto` does
+ * (cli/cli pkg/cmd/pr/merge):
+ *
+ * - A pull request that has auto-merge or a queue entry gets no change
+ *   (`already-enabled`).
+ * - With a merge queue, set auto-merge with no method. Then the pull request
+ *   goes into the queue.
+ * - A repository that allows no merge method gets no merge (`no-method`).
+ * - A pull request that can merge now merges directly. The API does not
+ *   accept auto-merge on a pull request in a clean state.
+ * - All other pull requests get auto-merge.
  */
 function mergePlanOf(state, mergeQueue) {
     if (state.queued !== null || state.autoMerge !== null)
@@ -50686,11 +50703,11 @@ function mergePlanOf(state, mergeQueue) {
     return { kind: 'auto', method };
 }
 /**
- * How to take back a merge that this App set up, for a pull request that no
- * longer qualifies: turn off its auto-merge, then take it out of the merge
- * queue, so the auto-merge request cannot queue it again. Only what the App
- * set up itself: a person's auto-merge or queue entry is theirs to keep.
- * An empty slug matches nothing.
+ * The steps to take back a merge that this App set up, for a pull request
+ * that does not qualify now. First, turn off its auto-merge. Then remove it
+ * from the merge queue, so that the auto-merge request cannot put it in the
+ * queue again. The steps include only what the App set up. A person keeps
+ * their auto-merge or queue entry. An empty slug matches nothing.
  */
 function retractionsOf(state, slug) {
     if (slug === '')
@@ -50702,7 +50719,7 @@ function retractionsOf(state, slug) {
         steps.push('dequeue');
     return steps;
 }
-/** gh's isImmediatelyMergeable. */
+/** The same as `isImmediatelyMergeable` in gh. */
 const IMMEDIATELY_MERGEABLE = new Set(['CLEAN', 'HAS_HOOKS', 'UNSTABLE']);
 
 ;// CONCATENATED MODULE: ./build/state.js
@@ -50760,7 +50777,7 @@ function stateOf(data) {
         },
     };
 }
-/** A GitHub App is a `Bot` whose login is its slug; anyone else is not one. */
+/** A GitHub App is a `Bot` whose login is its slug. Other actors are not. */
 function setBy(actor) {
     return {
         app: actor !== null && actor.__typename === 'Bot' && actor.login !== ''
@@ -50770,11 +50787,11 @@ function setBy(actor) {
 }
 
 ;// CONCATENATED MODULE: ./build/github.js
-// The Octokit adapter: every GitHub call the action makes, behind the two
-// interfaces `run.ts` consumes, so `run.ts` is tested against a fake. The
-// smoke job in ci.yml reaches only `customProperty`, on a Dependabot pull
-// request; the sandbox rollout exercises the rest. Nothing here checks out
-// the repository: every read is an API call.
+// The Octokit adapter. It holds all GitHub calls that the action makes,
+// behind the two interfaces that `run.ts` uses. Thus the tests for `run.ts`
+// use a fake. On a Dependabot pull request, the smoke job in ci.yml gets to
+// `customProperty` only. The sandbox rollout tests the other calls. This
+// file does not check out the repository: each read is an API call.
 
 
 
@@ -50784,8 +50801,9 @@ function setBy(actor) {
 
 
 /**
- * How many times a rate limited request is retried before giving up. A wait
- * over 60 seconds also gives up, to stay inside the 4 minute deadline.
+ * The maximum number of retries for a request that gets a rate limit. The
+ * client also stops when the wait is more than 60 seconds. This keeps the run
+ * in the time limit of 4 minutes.
  */
 const MAX_RATE_LIMIT_RETRIES = 2;
 function onRateLimit(retryAfter, options, _octokit, retryCount) {
@@ -50801,7 +50819,8 @@ function octokitFor(token) {
     return getOctokit(token, { throttle: { onRateLimit, onSecondaryRateLimit: onRateLimit } }, retry, throttling);
 }
 function createReader(token, repo) {
-    // Built on first use, so a run that skips before any read never needs a token.
+    // `lazy` makes the client at first use. Thus a run that skips before its
+    // first read needs no token.
     let client;
     const lazy = () => {
         client ??= octokitFor(token);
@@ -50835,7 +50854,7 @@ function createReader(token, repo) {
                 return true;
             }
             catch (error) {
-                // 404 is the answer for "no CODEOWNERS file", not a failure.
+                // A 404 means "no CODEOWNERS file". It is not a failure.
                 if (statusOf(error) === 404)
                     return false;
                 throw error;
@@ -50852,8 +50871,8 @@ function createReader(token, repo) {
     };
 }
 /**
- * Mints an installation token for this repository only. The client ID works
- * where `@octokit/auth-app` asks for an App ID.
+ * Makes a token for the installation, for this repository only. You can use
+ * the client ID where `@octokit/auth-app` asks for an App ID.
  */
 function connector(repo) {
     return async ({ clientId, privateKey }) => {
@@ -50931,7 +50950,10 @@ function createWriter(token, repo, slug) {
         },
     };
 }
-/** Rethrow with the call named, so a bare Octokit message says what failed. */
+/**
+ * Throws the error again with the name of the call. An Octokit message alone
+ * does not tell what failed.
+ */
 async function describe(what, call) {
     try {
         return await call();
@@ -50976,8 +50998,9 @@ async function run(event, credentials, deps, log) {
             log.warning(`${PROPERTY} has an unknown value '${threshold.unknown}'.`);
             return skip(log, `${PROPERTY} is '${threshold.unknown}', which is not a known value`);
         }
-        // An opted-out repository still connects, to take back an auto-merge the
-        // App set up before the opt-out. With no App to connect, it just skips.
+        // A repository that opted out still connects, to take back an auto-merge
+        // that the App set up before the opt-out. With no App to connect, it only
+        // skips.
         const disabled = threshold === 'disabled';
         const disabledReason = `${PROPERTY} is disabled on this repository`;
         if (credentials.clientId === '' || credentials.privateKey === '') {
@@ -50999,7 +51022,7 @@ async function run(event, credentials, deps, log) {
             // A newer commit has its own run, which takes it back.
             if (state.headSha !== pr.headSha)
                 return skip(log, disabledReason);
-            // Awaited, so a failed call lands in the catch below.
+            // With `await`, a failed call goes to the catch below.
             return await retract(writer, state, log, disabledReason);
         }
         const rules = await deps.reader.branchRules(pr.baseRef);
@@ -51063,12 +51086,15 @@ const RETRACTED = {
     dequeue: 'took it out of the merge queue this App put it in',
 };
 /**
- * Skips, and first takes back what this App set up on an earlier head of a
- * pull request that no longer qualifies: Dependabot can rebuild a pull
- * request in place, so a patch update the App set to auto-merge can turn
- * into a major one. A person's auto-merge is left alone. Neither call takes
- * an expected head, so a commit pushed meanwhile loses its auto-merge too;
- * that errs toward not merging, and the run for that commit decides again.
+ * Skips, but first takes back what this App set up on an earlier head of a
+ * pull request that does not qualify now. Dependabot can rebuild a pull
+ * request in place. Thus a patch update that the App set to auto-merge can
+ * become a major update. This function does not change the auto-merge of a
+ * person.
+ *
+ * Neither call takes an expected head. Thus a commit that arrives during the
+ * run also loses its auto-merge. That mistake causes no merge, and the run
+ * for that commit decides again.
  */
 async function retract(writer, state, log, reason) {
     const done = [];
@@ -51091,18 +51117,21 @@ function done(log, outcome, reason) {
 }
 
 ;// CONCATENATED MODULE: ./build/main.js
-// Entry point. Reads the inputs and the event, wires the adapters, and sets
-// the outputs. It never calls core.setFailed: a ruleset may require this
-// check, and it must never block a pull request.
+// The entry point. It reads the inputs and the event, connects the adapters,
+// and sets the outputs. It does not call core.setFailed. A ruleset can
+// require this check, and the check must not block a pull request.
 
 
 
 
-/** Below the workflow's 5 minute job timeout, which would fail the check. */
+/**
+ * Less than the 5 minute timeout of the workflow job. If the job gets to
+ * that timeout, the check fails.
+ */
 const DEADLINE_MS = 4 * 60 * 1000;
 async function main() {
-    // Not { required: true }: an org without the secrets passes an empty
-    // string, and that is a skip, not an error.
+    // No { required: true }: an org without the secrets gives an empty string.
+    // That is a skip, not an error.
     const credentials = {
         clientId: getInput('app-client-id').trim(),
         privateKey: getInput('app-private-key').trim(),
@@ -51161,13 +51190,14 @@ Promise.race([main(), timeout.promise])
         await report(result);
     }
     catch (error) {
-        // setOutput writes a file and can throw; that must not fail the step.
+        // setOutput writes a file and can throw. That must not make the step
+        // fail.
         warning(`Could not report the result: ${messageOf(error)}`);
     }
 })
-    // Last in the chain, so it runs even when a handler above throws, and
-    // exits before an unhandled rejection could set a non-zero code. The
-    // deadline may also have won while a request is still in flight.
+    // This is last in the chain. Thus it runs also when a handler above throws.
+    // It exits before an unhandled rejection can set a non-zero code. Also, the
+    // time limit can end the race while a request is not complete.
     .finally(() => process.exit(0));
 
 })();
