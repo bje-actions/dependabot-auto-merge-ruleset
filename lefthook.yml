@@ -1,0 +1,55 @@
+# Fast gates for staged files only. CI is the gate that enforces the rules.
+# Never use --no-verify to skip these gates.
+#
+# Each pnpm command first clears GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE.
+# The exception is biome, which keeps GIT_INDEX_FILE. pnpm can run `git init`
+# in a temporary directory. In a worktree hook, git exports GIT_DIR, and then
+# that `git init` writes `core.bare = true` into the shared .git/config. Tools
+# find the repo from the working directory without these variables.
+#
+# biome reads the staged set itself (`--staged`). So the `files.includes`
+# exclusions in biome.json apply, and the glob only decides if the job runs.
+# biome keeps GIT_INDEX_FILE because `git commit -a` and `git commit <paths>`
+# stage into a temporary index. Only this variable points to that index.
+# Without it, biome checks 0 files and the commit contains unformatted files.
+#
+# biome and sort-package-json both rewrite package.json and stage the result.
+# So they run one after the other in a group. The full hook is piped, so the
+# dist build runs after the fixers stage their changes.
+pre-commit:
+  piped: true
+  jobs:
+    - name: fix
+      group:
+        piped: true
+        jobs:
+          - name: biome
+            glob: "*.{json,mts,ts,md,yml,yaml}"
+            run: env -u GIT_DIR -u GIT_WORK_TREE pnpm exec biome check --write --staged --error-on-warnings --no-errors-on-unmatched
+            stage_fixed: true
+          - name: sort-package-json
+            glob: "package.json"
+            run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE pnpm dlx sort-package-json
+            stage_fixed: true
+    - name: types
+      glob: "{*.ts,tsconfig*.json}"
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE pnpm typecheck
+    - name: vitest-related
+      glob: "src/*.ts"
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE pnpm exec vitest related --run --coverage.enabled=false --passWithNoTests {staged_files}
+    # dist/ is the released artifact. CI refuses a dist that does not match
+    # src. So rebuild and stage dist/ when a source or dependency changes.
+    - name: build
+      glob: "{src/*.ts,package.json,pnpm-lock.yaml}"
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE pnpm build && git add dist
+
+# `git commit <paths>` runs pre-commit on a temporary index. Git locks the real
+# index until the commit ends. So the build job puts the new dist/ in the
+# commit, but the real index keeps the old dist/. A later commit then puts the
+# old dist/ back. After each commit, this job sets dist/ in the real index to
+# HEAD. It does this only when the working tree dist/ is the same as HEAD and
+# the index dist/ is not.
+post-commit:
+  jobs:
+    - name: dist-index
+      run: git diff --quiet HEAD -- dist && ! git diff --cached --quiet HEAD -- dist && git reset -q -- dist || true

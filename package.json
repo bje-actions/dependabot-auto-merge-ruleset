@@ -1,0 +1,38 @@
+{
+  "name": "dependabot-auto-merge-ruleset",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Ruleset-required GitHub Action that approves Dependabot pull requests and enables auto-merge, and never blocks a pull request",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && ncc build build/main.js -o dist --license licenses.txt",
+    "format": "biome format --write .",
+    "lint": "biome ci .",
+    "prepare": "lefthook install",
+    "test": "vitest run --coverage",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "3.0.1",
+    "@actions/github": "9.1.1",
+    "@octokit/auth-app": "8.3.1",
+    "@octokit/plugin-retry": "8.1.1",
+    "@octokit/plugin-throttling": "11.0.5",
+    "@octokit/request": "10.0.19",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@octokit/request-error": "7.1.2",
+    "@types/node": "^24.19.4",
+    "@vercel/ncc": "0.45.0",
+    "@vitest/coverage-v8": "4.1.11",
+    "lefthook": "2.1.14",
+    "typescript": "7.0.2",
+    "vitest": "4.1.11"
+  },
+  "packageManager": "pnpm@12.27.0",
+  "engines": {
+    "node": ">=24"
+  }
+}

@@ -1,0 +1,36 @@
+version: 2
+updates:
+  # The fix(deps): prefix makes a dependency bump release a patch through
+  # brianespinosa/release-action. On a major bump, release-action changes the
+  # title to feat(deps)!:. A runtime npm bump changes dist/, and consumers run
+  # dist/. So it is a release, not a chore. devDependency and github-actions
+  # bumps use the same prefix. So they also make a release, with no change to
+  # dist/.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    rebase-strategy: auto
+    commit-message:
+      prefix: "fix(deps):"
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    rebase-strategy: auto
+    commit-message:
+      prefix: "fix(deps):"
+    cooldown:
+      # Dependabot waits this long after a release before it opens an update
+      # PR. This makes the supply chain safer and gives fewer PRs that change
+      # often. Keep default-days at or above the pnpm minimumReleaseAge in
+      # pnpm-workspace.yaml (7200 min = 5 days). Then each version that
+      # Dependabot proposes is already old enough for pnpm to install. A
+      # value below 5 days can break frozen-lockfile installs in CI.
+      default-days: 7
+    ignore:
+      # The action runs on the node24 runtime. Keep the types on the same
+      # major version.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

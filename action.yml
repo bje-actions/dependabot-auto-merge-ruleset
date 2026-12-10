@@ -1,0 +1,25 @@
+name: "Dependabot auto-merge ruleset"
+description: "Approves Dependabot pull requests and enables auto-merge as a GitHub App. A ruleset can require it: it never fails."
+author: "bje-actions"
+branding:
+  icon: "git-merge"
+  color: "green"
+inputs:
+  app-client-id:
+    description: "The client ID of the GitHub App that approves and merges. The App needs contents: write and pull-requests: write. If the value is empty (there is no secret), the action skips and passes."
+    required: true
+  app-private-key:
+    description: "The private key of the same GitHub App. If the value is empty (there is no secret), the action skips and passes."
+    required: true
+  token:
+    description: "The token for the read-only calls (custom property, branch rules, CODEOWNERS, commits). It needs contents: read and pull-requests: read."
+    required: false
+    default: ${{ github.token }}
+outputs:
+  outcome:
+    description: "merged, auto-merge-enabled, enqueued, already-enabled, skipped, or failed-open."
+  reason:
+    description: "Why the action did what it did, or why it skipped or failed open."
+runs:
+  using: "node24"
+  main: "dist/index.js"

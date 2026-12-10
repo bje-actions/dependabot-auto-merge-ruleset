@@ -1,0 +1,26 @@
+# src
+
+- `main.ts`: the entry point. It reads the inputs and the event and connects the adapters. Then
+  it races `run` against the 4 minute deadline, sets the outputs, and exits 0. The coverage
+  excludes it and `github.ts`.
+  - The smoke job in `ci.yml` runs `main.ts`. For a pull request from a person, the action skips
+    at the author gate before an API call. For a Dependabot pull request, the action reads the
+    custom property, then skips on the empty credentials. The sandbox rollout tests the rest of
+    `github.ts`.
+- `github.ts`: the Octokit adapter. `Reader` uses the workflow token, and `Writer` is the App.
+  `connector` mints `Writer` with `@octokit/auth-app` (the client ID goes in `appId`) and limits
+  it to the one repository. Do not put parsers in it. Put them in `state.ts` or `policy.ts`,
+  where tests can reach them.
+- `state.ts`: the query for the state of the pull request, and its parser, `stateOf`. The parser
+  gets the approvals of the current head only. It also finds which App (a `Bot` login) set up an
+  auto-merge or a queue entry.
+- `run.ts`: the gates in sequence (README table), then approve and merge. Each skip is a notice
+  and `outcome=skipped`. Each error is `failed-open`. `retract` turns off an auto-merge or queue
+  entry that this App set up. It runs before the `disabled`, no-update-type and threshold skips.
+- `policy.ts`: pure rules. These are the custom property, repository-only status checks, merge
+  queue, merge method sequence, `mergePlanOf` and `retractionsOf`. `mergePlanOf` does the same as
+  `gh pr merge --auto`.
+- `metadata.ts`: the semver update type from Dependabot's commit message block.
+- `../dist/index.js`: the ncc bundle that consumers run. Git tracks it. lefthook rebuilds it on
+  commits that change `src/*.ts`, `package.json` or `pnpm-lock.yaml`. CI fails when it does not
+  match.

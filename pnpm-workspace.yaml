@@ -1,0 +1,37 @@
+# minimumReleaseAge is in MINUTES. 7200 = 5 days. pnpm refuses to install a
+# dependency version that has a more recent publish date than this. This
+# makes the supply chain safer.
+#
+# Keep this at or below the Dependabot cooldown `default-days` (7 days) in
+# .github/dependabot.yml. Dependabot waits that long before it opens a PR. So
+# each version that it proposes is already older than this minimum, and
+# installs without errors. If this value is more than the Dependabot cooldown,
+# Dependabot can open PRs for versions that pnpm still refuses. Then
+# frozen-lockfile installs in CI break.
+minimumReleaseAge: 7200
+
+# Stop the install when the Node version is not in the package.json
+# engines.node range. pnpm checks engines.node only when this setting is on.
+# package.json packageManager pins the exact pnpm version. With the pnpm 12
+# default, pmOnFail: download, pnpm changes to that version
+# (https://pnpm.io/settings/cli#pmonfail).
+engineStrict: true
+
+# `pnpm add` saves exact versions. A missing or invalid peer makes the install
+# fail. pnpm does not silently install it or silently show a warning.
+savePrefix: ""
+strictPeerDependencies: true
+autoInstallPeers: false
+
+# Do not set virtualStoreType: global here. ncc writes the path of each module
+# into the committed dist/index.js. A global store puts machine-specific paths
+# there (../../Library/pnpm/store/...), so dist/ would never match the CI
+# build.
+
+# pnpm 11 and later fail the install (ERR_PNPM_IGNORED_BUILDS) when a
+# dependency has a build script that allowBuilds does not list. false blocks
+# the script, as pnpm 10 did by default. Each entry below is a package with a
+# build script. See the pnpm 11.0.0 release notes.
+strictDepBuilds: true
+allowBuilds:
+  lefthook: false
