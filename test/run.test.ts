@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { run } from '../src/run';
 import {
   CREDENTIALS,
+  codeOwnerRule,
   event,
   fakeGitHub,
   HEAD,
@@ -9,6 +10,7 @@ import {
   recordingLog,
   SLUG,
   STATUS_CHECKS,
+  statusChecksIn,
   type World,
 } from './helpers';
 
@@ -494,6 +496,218 @@ describe('run: takes back an auto-merge that no longer qualifies', () => {
       expect(pr.revoked).toBe(true);
     },
   );
+});
+
+describe('run: a code owner review rule (check 8)', () => {
+  const NO_REVIEW =
+    'The action did not approve the pull request or enable auto-merge. A person must review it.';
+  const WHY_EXEMPT =
+    'An App cannot be a code owner. Thus its approval does not satisfy a code owner review. Exempt (`exempt`) is a different type of setting from "Always allow" (`always`) and "For pull requests only" (`pull_request`). It is not a stronger version of them.\n\n' +
+    'With those two modes, the ruleset stays in force for the App. The App can override a rule only on a direct merge. Auto-merge and the merge queue never do a direct merge. With `exempt`, GitHub does not evaluate the ruleset for the App. Then auto-merge can complete.';
+  const FIX =
+    'To fix it, move the code owner review rule into a separate ruleset. In that ruleset, add the App to the bypass list in `exempt` mode. Keep the required status checks in a different ruleset. An exemption applies to the full ruleset.';
+  const detailOf = (problem: string) =>
+    [problem, NO_REVIEW, WHY_EXEMPT, FIX].join('\n\n');
+  const ALWAYS =
+    'The App is on the bypass list in "Always allow" mode (`always`). This mode does not work with auto-merge or the merge queue.';
+  const PULL_REQUESTS_ONLY =
+    'The App is on the bypass list in "For pull requests only" mode (`pull_request`, which the API gives as `pull_requests_only`). This mode does not work with auto-merge or the merge queue.';
+  const notExempt = (name: string) =>
+    `the ruleset "${name}" requires a code owner review, and the App is not exempt from it`;
+
+  /** Asserts a skip with no write, and the token revoked. */
+  async function expectSkip(world: World, reason: string, detail: string) {
+    const { result, pr, log } = await runWith(world);
+    expect(result).toEqual({ outcome: 'skipped', reason, detail });
+    expect(log.notices).toEqual([`Skipped: ${reason}.`]);
+    expect(log.warnings).toEqual([]);
+    expect(pr.approvedBy).toEqual([]);
+    expect(pr.autoMerge).toBeNull();
+    expect(pr.queued).toBeNull();
+    expect(pr.mergedWith).toBeNull();
+    expect(pr.revoked).toBe(true);
+  }
+
+  it('skips when the code owner ruleset also requires status checks', async () => {
+    await expectSkip(
+      {
+        rules: [statusChecksIn(10), codeOwnerRule(10)],
+        rulesets: { 10: { name: 'Protect main', bypass: 'never' } },
+      },
+      'the ruleset "Protect main" requires a code owner review and also requires status checks',
+      detailOf(
+        'The ruleset "Protect main" requires a code owner review, and it also requires status checks. An exemption from this ruleset also removes the status checks for the App.',
+      ),
+    );
+  });
+
+  it('skips on shared status checks also when the App is exempt, and names a bypass mode that does not work', async () => {
+    for (const bypass of ['exempt', null]) {
+      await expectSkip(
+        {
+          rules: [statusChecksIn(10), codeOwnerRule(10)],
+          rulesets: { 10: { name: 'Protect main', bypass } },
+        },
+        'the ruleset "Protect main" requires a code owner review and also requires status checks',
+        detailOf(
+          'The ruleset "Protect main" requires a code owner review, and it also requires status checks. An exemption from this ruleset also removes the status checks for the App.',
+        ),
+      );
+    }
+    await expectSkip(
+      {
+        rules: [statusChecksIn(10), codeOwnerRule(10)],
+        rulesets: { 10: { name: 'Protect main', bypass: 'always' } },
+      },
+      'the ruleset "Protect main" requires a code owner review and also requires status checks',
+      detailOf(
+        `The ruleset "Protect main" requires a code owner review, and it also requires status checks. An exemption from this ruleset also removes the status checks for the App. ${ALWAYS}`,
+      ),
+    );
+  });
+
+  it('skips when the code owner rule has its own ruleset and the App is not on its bypass list', async () => {
+    await expectSkip(
+      {
+        rules: [statusChecksIn(10), codeOwnerRule(20)],
+        rulesets: { 20: { name: 'Code owners', bypass: 'never' } },
+      },
+      notExempt('Code owners'),
+      detailOf(
+        'The ruleset "Code owners" requires a code owner review, and the App is not exempt from it. The API gives `never` for the App, not `exempt`.',
+      ),
+    );
+  });
+
+  it.each([
+    ['always', ALWAYS],
+    ['pull_requests_only', PULL_REQUESTS_ONLY],
+  ])(
+    'skips when the App bypasses in %s mode, and names the mode',
+    async (bypass, said) => {
+      await expectSkip(
+        {
+          rules: [statusChecksIn(10), codeOwnerRule(20)],
+          rulesets: { 20: { name: 'Code owners', bypass } },
+        },
+        notExempt('Code owners'),
+        detailOf(
+          `The ruleset "Code owners" requires a code owner review, and the App is not exempt from it. ${said}`,
+        ),
+      );
+    },
+  );
+
+  it('skips when the API gives no bypass value, which is not exempt', async () => {
+    await expectSkip(
+      {
+        rules: [statusChecksIn(10), codeOwnerRule(20)],
+        rulesets: { 20: { name: 'Code owners', bypass: null } },
+      },
+      notExempt('Code owners'),
+      detailOf(
+        'The ruleset "Code owners" requires a code owner review, and the App is not exempt from it. The API gives no bypass value for the App.',
+      ),
+    );
+  });
+
+  it('skips with no ruleset read when a code owner rule has no ruleset ID', async () => {
+    await expectSkip(
+      { rules: [statusChecksIn(10), codeOwnerRule()], rulesets: {} },
+      'a code owner review rule has no ruleset ID, so the action cannot read its ruleset',
+      detailOf(
+        'A ruleset requires a code owner review, but the API gives no ruleset ID for the rule. The action cannot read that ruleset.',
+      ),
+    );
+  });
+
+  it('checks each code owner ruleset and skips on the first that fails', async () => {
+    await expectSkip(
+      {
+        rules: [
+          statusChecksIn(10),
+          codeOwnerRule(20),
+          codeOwnerRule(30),
+          codeOwnerRule(40),
+        ],
+        rulesets: {
+          20: { name: 'Code owners', bypass: 'exempt' },
+          30: { name: 'Org code owners', bypass: 'always' },
+          40: { name: 'Last', bypass: 'never' },
+        },
+      },
+      notExempt('Org code owners'),
+      detailOf(
+        `The ruleset "Org code owners" requires a code owner review, and the App is not exempt from it. ${ALWAYS}`,
+      ),
+    );
+  });
+
+  it('approves and enables auto-merge when the App is exempt from each code owner ruleset', async () => {
+    const { result, pr } = await runWith({
+      rules: [statusChecksIn(10), codeOwnerRule(20), codeOwnerRule(30)],
+      rulesets: {
+        20: { name: 'Code owners', bypass: 'exempt' },
+        30: { name: 'Org code owners', bypass: 'exempt' },
+      },
+    });
+    expect(result).toEqual({
+      outcome: 'auto-merge-enabled',
+      reason: 'a patch update, set to auto-merge (squash)',
+    });
+    expect(pr.approvedBy).toEqual([SLUG]);
+    expect(pr.autoMerge).toEqual({ method: 'SQUASH', app: SLUG });
+  });
+
+  it('reads no ruleset when no rule requires a code owner review', async () => {
+    // The fake has no ruleset, so a read throws and the run fails open.
+    const { result, pr } = await runWith({
+      rules: [
+        statusChecksIn(10),
+        { type: 'pull_request', sourceType: 'Repository', rulesetId: 10 },
+      ],
+      rulesets: {},
+    });
+    expect(result.outcome).toBe('auto-merge-enabled');
+    expect(pr.autoMerge).toEqual({ method: 'SQUASH', app: SLUG });
+  });
+
+  it('fails open when the ruleset read fails, and writes nothing', async () => {
+    const { result, pr, log } = await runWith({
+      rules: [statusChecksIn(10), codeOwnerRule(20)],
+      rulesets: {
+        20: {
+          name: 'Code owners',
+          bypass: 'exempt',
+          error: new Error('reading the ruleset 20: Not Found'),
+        },
+      },
+    });
+    expect(result).toEqual({
+      outcome: 'failed-open',
+      reason: 'reading the ruleset 20: Not Found',
+    });
+    expect(log.warnings).toEqual([
+      'Failed open, the pull request is not blocked: reading the ruleset 20: Not Found',
+    ]);
+    expect(pr.approvedBy).toEqual([]);
+    expect(pr.autoMerge).toBeNull();
+    expect(pr.revoked).toBe(true);
+  });
+
+  it('does not take back an auto-merge that this App enabled before', async () => {
+    const mine = { method: 'SQUASH', app: SLUG } as const;
+    const { result, pr } = await runWith({
+      rules: [statusChecksIn(10), codeOwnerRule(20)],
+      rulesets: { 20: { name: 'Code owners', bypass: 'never' } },
+      autoMerge: mine,
+      queued: { app: SLUG },
+    });
+    expect(result.reason).toBe(notExempt('Code owners'));
+    expect(pr.autoMerge).toEqual(mine);
+    expect(pr.queued).toEqual({ app: SLUG });
+    expect(pr.approvedBy).toEqual([]);
+  });
 });
 
 describe('run: never throws', () => {

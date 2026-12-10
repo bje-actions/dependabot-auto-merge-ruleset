@@ -9,7 +9,13 @@ import { createAppAuth } from '@octokit/auth-app';
 import { retry } from '@octokit/plugin-retry';
 import { throttling } from '@octokit/plugin-throttling';
 import { request } from '@octokit/request';
-import { type BranchRule, type MergeMethod, propertyValueOf } from './policy';
+import {
+  type BranchRule,
+  branchRuleOf,
+  type MergeMethod,
+  propertyValueOf,
+  type RulesetAccess,
+} from './policy';
 import {
   type PullRequestState,
   STATE_QUERY,
@@ -91,6 +97,13 @@ export interface Reader {
 /** The calls that the action makes as the GitHub App. */
 export interface Writer {
   readonly slug: string;
+  /**
+   * The name of a ruleset, and its `current_user_can_bypass` value. The App
+   * token makes that value apply to the App. The repository endpoint also
+   * gives an org or enterprise ruleset (`includes_parents` is true by
+   * default).
+   */
+  ruleset(id: number): Promise<RulesetAccess>;
   state(number: number): Promise<PullRequestState>;
   approve(number: number, headSha: string): Promise<void>;
   /**
@@ -187,12 +200,7 @@ export function createReader(token: string, repo: Repo): Reader {
             per_page: 100,
           },
         );
-        return rules.map((rule) => ({
-          type: rule.type,
-          sourceType:
-            (rule as { ruleset_source_type?: string }).ruleset_source_type ??
-            '',
-        }));
+        return rules.map(branchRuleOf);
       }),
 
     hasCodeowners: (ref) =>
@@ -250,6 +258,18 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
   const octokit = octokitFor(token);
   return {
     slug,
+
+    ruleset: (id) =>
+      describe(`reading the ruleset ${id}`, async () => {
+        const { data } = await octokit.request(
+          'GET /repos/{owner}/{repo}/rulesets/{ruleset_id}',
+          { ...repo, ruleset_id: id },
+        );
+        return {
+          name: data.name,
+          bypass: data.current_user_can_bypass ?? null,
+        };
+      }),
 
     state: (number) =>
       describe('reading the pull request state', async () => {

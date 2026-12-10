@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type BranchRule,
+  branchRuleOf,
+  codeOwnerBlockOf,
+  codeOwnerRulesetsOf,
   hasMergeQueue,
   hasRepoStatusChecks,
   isWithin,
@@ -85,6 +89,168 @@ describe('branch rules', () => {
       hasMergeQueue([{ type: 'deletion', sourceType: 'Repository' }]),
     ).toBe(false);
   });
+});
+
+describe('branchRuleOf', () => {
+  // The shapes come from a live read of `rules/branches/main` on this
+  // repository.
+  const pullRequest = (parameters: unknown) => ({
+    type: 'pull_request',
+    parameters,
+    ruleset_source_type: 'Enterprise',
+    ruleset_source: 'bje',
+    ruleset_id: 21295778,
+  });
+
+  it('maps the source type and the ruleset ID', () => {
+    expect(
+      branchRuleOf({
+        type: 'required_status_checks',
+        parameters: { strict_required_status_checks_policy: true },
+        ruleset_source_type: 'Repository',
+        ruleset_id: 29159692,
+      }),
+    ).toEqual({
+      type: 'required_status_checks',
+      sourceType: 'Repository',
+      rulesetId: 29159692,
+    });
+  });
+
+  it('gives no ruleset ID and an empty source type when the API leaves them out', () => {
+    expect(branchRuleOf({ type: 'deletion' })).toEqual({
+      type: 'deletion',
+      sourceType: '',
+    });
+  });
+
+  it('finds a code owner review on a pull_request rule', () => {
+    expect(
+      branchRuleOf(pullRequest({ require_code_owner_review: true })),
+    ).toEqual({
+      type: 'pull_request',
+      sourceType: 'Enterprise',
+      rulesetId: 21295778,
+      codeOwnerReview: true,
+    });
+  });
+
+  it.each([
+    ['false', { require_code_owner_review: false }],
+    ['a string, not true', { require_code_owner_review: 'true' }],
+    ['absent from the parameters', { required_approving_review_count: 1 }],
+    ['absent, with no parameters', undefined],
+    ['absent, with null parameters', null],
+  ])('finds no code owner review when it is %s', (_name, parameters) => {
+    expect(branchRuleOf(pullRequest(parameters))).toEqual({
+      type: 'pull_request',
+      sourceType: 'Enterprise',
+      rulesetId: 21295778,
+    });
+  });
+
+  it('finds no code owner review on a rule that is not pull_request', () => {
+    expect(
+      branchRuleOf({
+        type: 'copilot_code_review',
+        parameters: { require_code_owner_review: true },
+        ruleset_source_type: 'Repository',
+        ruleset_id: 1,
+      }),
+    ).toEqual({
+      type: 'copilot_code_review',
+      sourceType: 'Repository',
+      rulesetId: 1,
+    });
+  });
+});
+
+describe('codeOwnerRulesetsOf', () => {
+  const codeOwners = (rulesetId?: number) => {
+    const rule: BranchRule = {
+      type: 'pull_request',
+      sourceType: 'Repository',
+      codeOwnerReview: true,
+    };
+    if (rulesetId !== undefined) rule.rulesetId = rulesetId;
+    return rule;
+  };
+  const checks = (rulesetId: number): BranchRule => ({
+    type: 'required_status_checks',
+    sourceType: 'Repository',
+    rulesetId,
+  });
+
+  it('is empty when no rule requires a code owner review', () => {
+    expect(
+      codeOwnerRulesetsOf([
+        checks(1),
+        { type: 'pull_request', sourceType: 'Repository', rulesetId: 1 },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('says if the same ruleset also requires status checks', () => {
+    expect(codeOwnerRulesetsOf([checks(1), codeOwners(1)])).toEqual([
+      { id: 1, statusChecks: true },
+    ]);
+    expect(codeOwnerRulesetsOf([checks(2), codeOwners(1)])).toEqual([
+      { id: 1, statusChecks: false },
+    ]);
+  });
+
+  it('does not count a rule of another type in the same ruleset', () => {
+    expect(
+      codeOwnerRulesetsOf([
+        { type: 'merge_queue', sourceType: 'Repository', rulesetId: 1 },
+        codeOwners(1),
+      ]),
+    ).toEqual([{ id: 1, statusChecks: false }]);
+  });
+
+  it('gives each ruleset one time, in the sequence of the rules', () => {
+    expect(
+      codeOwnerRulesetsOf([codeOwners(3), codeOwners(1), codeOwners(3)]),
+    ).toEqual([
+      { id: 3, statusChecks: false },
+      { id: 1, statusChecks: false },
+    ]);
+  });
+
+  it('keeps a code owner rule with no ruleset ID, with no status checks match', () => {
+    expect(codeOwnerRulesetsOf([checks(1), codeOwners()])).toEqual([
+      { id: null, statusChecks: false },
+    ]);
+  });
+});
+
+describe('codeOwnerBlockOf', () => {
+  const access = (bypass: string | null) => ({ name: 'Code owners', bypass });
+
+  it('passes a ruleset with no status checks when the App is exempt', () => {
+    expect(
+      codeOwnerBlockOf({ id: 1, statusChecks: false }, access('exempt')),
+    ).toBeNull();
+  });
+
+  it('blocks a ruleset that also requires status checks, also when the App is exempt', () => {
+    expect(
+      codeOwnerBlockOf({ id: 1, statusChecks: true }, access('exempt')),
+    ).toEqual({
+      kind: 'status-checks',
+      ruleset: 'Code owners',
+      bypass: 'exempt',
+    });
+  });
+
+  it.each(['always', 'pull_requests_only', 'never', 'some-new-value', null])(
+    'blocks when the bypass value is %s',
+    (bypass) => {
+      expect(
+        codeOwnerBlockOf({ id: 1, statusChecks: false }, access(bypass)),
+      ).toEqual({ kind: 'not-exempt', ruleset: 'Code owners', bypass });
+    },
+  );
 });
 
 describe('methodOf', () => {

@@ -9,6 +9,9 @@ import type { Connect, Credentials, Reader, Writer } from './github';
 import { messageOf } from './github';
 import { updateTypeOf } from './metadata';
 import {
+  type CodeOwnerBlock,
+  codeOwnerBlockOf,
+  codeOwnerRulesetsOf,
   DEPENDABOT,
   hasMergeQueue,
   hasRepoStatusChecks,
@@ -20,6 +23,7 @@ import {
   thresholdOf,
 } from './policy';
 import type { PullRequestState } from './state';
+import { codeOwnerDetailOf } from './summary';
 
 export interface PullRequest {
   number: number;
@@ -52,7 +56,13 @@ export type Outcome =
 
 export interface Result {
   outcome: Outcome;
+  /** The `reason` output: one short sentence. */
   reason: string;
+  /**
+   * More text for the job summary, after the line. The `reason` output does
+   * not include it. Only the code owner gate sets it.
+   */
+  detail?: string;
 }
 
 export interface Deps {
@@ -130,6 +140,19 @@ export async function run(
         log,
         `${pr.baseRef} has no repository ruleset that requires status checks`,
       );
+    }
+    // An App cannot be a code owner. Thus a code owner review rule stops
+    // auto-merge, unless the App is `exempt` from its ruleset. This skip
+    // does not take back an earlier auto-merge: a code owner can still
+    // approve, and then that auto-merge completes.
+    for (const ruleset of codeOwnerRulesetsOf(rules)) {
+      const block: CodeOwnerBlock | null =
+        ruleset.id === null
+          ? { kind: 'no-id' }
+          : codeOwnerBlockOf(ruleset, await writer.ruleset(ruleset.id));
+      if (block !== null) {
+        return skip(log, codeOwnerReasonOf(block), codeOwnerDetailOf(block));
+      }
     }
     if (!(await deps.reader.hasCodeowners(pr.baseRef))) {
       return skip(log, `${pr.baseRef} has no CODEOWNERS file`);
@@ -242,9 +265,23 @@ async function retract(
   );
 }
 
-function skip(log: Log, reason: string): Result {
+function codeOwnerReasonOf(block: CodeOwnerBlock): string {
+  switch (block.kind) {
+    case 'no-id':
+      return 'a code owner review rule has no ruleset ID, so the action cannot read its ruleset';
+    case 'status-checks':
+      return `the ruleset "${block.ruleset}" requires a code owner review and also requires status checks`;
+    case 'not-exempt':
+      return `the ruleset "${block.ruleset}" requires a code owner review, and the App is not exempt from it`;
+  }
+}
+
+/** A `detail` goes in the job summary only, not in the `reason` output. */
+function skip(log: Log, reason: string, detail?: string): Result {
   log.notice(`Skipped: ${reason}.`);
-  return { outcome: 'skipped', reason };
+  return detail === undefined
+    ? { outcome: 'skipped', reason }
+    : { outcome: 'skipped', reason, detail };
 }
 
 function done(log: Log, outcome: Outcome, reason: string): Result {

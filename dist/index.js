@@ -50655,6 +50655,61 @@ function isWithin(update, threshold) {
     return UPDATE_TYPES.indexOf(update) <= UPDATE_TYPES.indexOf(threshold);
 }
 /**
+ * Maps one rule from the API. Only a `pull_request` rule with
+ * `require_code_owner_review: true` sets `codeOwnerReview`.
+ */
+function branchRuleOf(rule) {
+    const result = {
+        type: rule.type,
+        sourceType: rule.ruleset_source_type ?? '',
+    };
+    if (rule.ruleset_id !== undefined)
+        result.rulesetId = rule.ruleset_id;
+    const parameters = rule.parameters;
+    if (rule.type === 'pull_request' &&
+        typeof parameters === 'object' &&
+        parameters !== null &&
+        'require_code_owner_review' in parameters &&
+        parameters.require_code_owner_review === true) {
+        result.codeOwnerReview = true;
+    }
+    return result;
+}
+/**
+ * Each ruleset that requires a code owner review, in the sequence of the
+ * rules. A ruleset shows one time only. A code owner rule with no ruleset ID
+ * gives an entry with a null ID. Thus the gate cannot pass it in silence.
+ */
+function codeOwnerRulesetsOf(rules) {
+    const found = [];
+    for (const rule of rules) {
+        if (rule.codeOwnerReview !== true)
+            continue;
+        const id = rule.rulesetId ?? null;
+        if (id !== null && found.some((entry) => entry.id === id))
+            continue;
+        found.push({
+            id,
+            statusChecks: id !== null &&
+                rules.some((other) => other.type === 'required_status_checks' && other.rulesetId === id),
+        });
+    }
+    return found;
+}
+/**
+ * The block for one code owner ruleset, or null when the ruleset does not
+ * stop auto-merge. The status checks condition comes first. A null or
+ * unknown bypass value is not `exempt`.
+ */
+function codeOwnerBlockOf(ruleset, access) {
+    const block = { ruleset: access.name, bypass: access.bypass };
+    if (ruleset.statusChecks)
+        return { kind: 'status-checks', ...block };
+    if (access.bypass !== 'exempt')
+        return { kind: 'not-exempt', ...block };
+    return null;
+}
+/**
  * True when a ruleset on the repository itself requires status checks.
  * Rulesets from a higher level do not count. The repository must require its
  * own checks. If not, an approval and auto-merge can merge an update that
@@ -50846,11 +50901,7 @@ function createReader(token, repo) {
                 branch,
                 per_page: 100,
             });
-            return rules.map((rule) => ({
-                type: rule.type,
-                sourceType: rule.ruleset_source_type ??
-                    '',
-            }));
+            return rules.map(branchRuleOf);
         }),
         hasCodeowners: (ref) => describe('looking for a CODEOWNERS file', async () => {
             try {
@@ -50904,6 +50955,13 @@ function createWriter(token, repo, slug) {
     const octokit = octokitFor(token);
     return {
         slug,
+        ruleset: (id) => describe(`reading the ruleset ${id}`, async () => {
+            const { data } = await octokit.request('GET /repos/{owner}/{repo}/rulesets/{ruleset_id}', { ...repo, ruleset_id: id });
+            return {
+                name: data.name,
+                bypass: data.current_user_can_bypass ?? null,
+            };
+        }),
         state: (number) => describe('reading the pull request state', async () => {
             const data = await github_graphql(octokit, STATE_QUERY, {
                 ...repo,
@@ -50981,7 +51039,89 @@ function messageOf(error) {
     return error instanceof Error ? error.message : String(error);
 }
 
+;// CONCATENATED MODULE: ./build/summary.js
+const MARK = '⚠️';
+function summaryLineOf(result) {
+    const after = result.detail === undefined ? '' : `\n\n${result.detail}`;
+    switch (result.outcome) {
+        case 'merged':
+        case 'auto-merge-enabled':
+        case 'enqueued':
+        case 'already-enabled':
+            return null;
+        case 'skipped':
+            return `${MARK} Skipped: ${result.reason}${after}`;
+        case 'failed-open':
+            return `${MARK} Failed open: ${result.reason}${after}`;
+    }
+}
+const NO_REVIEW = 'The action did not approve the pull request or enable auto-merge. A person must review it.';
+const WHY_EXEMPT = [
+    [
+        'An App cannot be a code owner. Thus its approval does not satisfy a code owner review.',
+        'Exempt (`exempt`) is a different type of setting from "Always allow" (`always`) and "For pull requests only" (`pull_request`).',
+        'It is not a stronger version of them.',
+    ].join(' '),
+    [
+        'With those two modes, the ruleset stays in force for the App.',
+        'The App can override a rule only on a direct merge.',
+        'Auto-merge and the merge queue never do a direct merge.',
+        'With `exempt`, GitHub does not evaluate the ruleset for the App. Then auto-merge can complete.',
+    ].join(' '),
+].join('\n\n');
+const FIX = [
+    'To fix it, move the code owner review rule into a separate ruleset.',
+    'In that ruleset, add the App to the bypass list in `exempt` mode.',
+    'Keep the required status checks in a different ruleset. An exemption applies to the full ruleset.',
+].join(' ');
+/** The UI name and the bypass mode for each value that does not work. */
+const MODES = new Map([
+    ['always', '"Always allow" mode (`always`)'],
+    [
+        'pull_requests_only',
+        '"For pull requests only" mode (`pull_request`, which the API gives as `pull_requests_only`)',
+    ],
+]);
+/**
+ * The sentence for an `always` or `pull_requests_only` bypass value, or
+ * null for another value.
+ */
+function modeOf(bypass) {
+    const mode = MODES.get(bypass ?? '');
+    return mode === undefined
+        ? null
+        : `The App is on the bypass list in ${mode}. This mode does not work with auto-merge or the merge queue.`;
+}
+/** The bypass sentence for a value that is not `exempt`. */
+function notExemptOf(bypass) {
+    if (bypass === null)
+        return 'The API gives no bypass value for the App.';
+    return (modeOf(bypass) ?? `The API gives \`${bypass}\` for the App, not \`exempt\`.`);
+}
+function problemOf(block) {
+    switch (block.kind) {
+        case 'no-id':
+            return 'A ruleset requires a code owner review, but the API gives no ruleset ID for the rule. The action cannot read that ruleset.';
+        case 'status-checks': {
+            const problem = `The ruleset "${block.ruleset}" requires a code owner review, and it also requires status checks. An exemption from this ruleset also removes the status checks for the App.`;
+            const mode = modeOf(block.bypass);
+            return mode === null ? problem : `${problem} ${mode}`;
+        }
+        case 'not-exempt':
+            return `The ruleset "${block.ruleset}" requires a code owner review, and the App is not exempt from it. ${notExemptOf(block.bypass)}`;
+    }
+}
+/**
+ * The job summary text for a code owner skip: the problem, why only
+ * `exempt` works, and the fix. It names an `always` or `pull_requests_only`
+ * bypass mode, also for a status checks block.
+ */
+function codeOwnerDetailOf(block) {
+    return [problemOf(block), NO_REVIEW, WHY_EXEMPT, FIX].join('\n\n');
+}
+
 ;// CONCATENATED MODULE: ./build/run.js
+
 
 
 
@@ -51035,6 +51175,18 @@ async function run(event, credentials, deps, log) {
         const rules = await deps.reader.branchRules(pr.baseRef);
         if (!hasRepoStatusChecks(rules)) {
             return skip(log, `${pr.baseRef} has no repository ruleset that requires status checks`);
+        }
+        // An App cannot be a code owner. Thus a code owner review rule stops
+        // auto-merge, unless the App is `exempt` from its ruleset. This skip
+        // does not take back an earlier auto-merge: a code owner can still
+        // approve, and then that auto-merge completes.
+        for (const ruleset of codeOwnerRulesetsOf(rules)) {
+            const block = ruleset.id === null
+                ? { kind: 'no-id' }
+                : codeOwnerBlockOf(ruleset, await writer.ruleset(ruleset.id));
+            if (block !== null) {
+                return skip(log, codeOwnerReasonOf(block), codeOwnerDetailOf(block));
+            }
         }
         if (!(await deps.reader.hasCodeowners(pr.baseRef))) {
             return skip(log, `${pr.baseRef} has no CODEOWNERS file`);
@@ -51114,29 +51266,26 @@ async function retract(writer, state, log, reason) {
     }
     return skip(log, done.length === 0 ? reason : `${reason}; ${done.join(', and ')}`);
 }
-function skip(log, reason) {
+function codeOwnerReasonOf(block) {
+    switch (block.kind) {
+        case 'no-id':
+            return 'a code owner review rule has no ruleset ID, so the action cannot read its ruleset';
+        case 'status-checks':
+            return `the ruleset "${block.ruleset}" requires a code owner review and also requires status checks`;
+        case 'not-exempt':
+            return `the ruleset "${block.ruleset}" requires a code owner review, and the App is not exempt from it`;
+    }
+}
+/** A `detail` goes in the job summary only, not in the `reason` output. */
+function skip(log, reason, detail) {
     log.notice(`Skipped: ${reason}.`);
-    return { outcome: 'skipped', reason };
+    return detail === undefined
+        ? { outcome: 'skipped', reason }
+        : { outcome: 'skipped', reason, detail };
 }
 function done(log, outcome, reason) {
     log.notice(`${reason}.`);
     return { outcome, reason };
-}
-
-;// CONCATENATED MODULE: ./build/summary.js
-const MARK = '⚠️';
-function summaryLineOf(result) {
-    switch (result.outcome) {
-        case 'merged':
-        case 'auto-merge-enabled':
-        case 'enqueued':
-        case 'already-enabled':
-            return null;
-        case 'skipped':
-            return `${MARK} Skipped: ${result.reason}`;
-        case 'failed-open':
-            return `${MARK} Failed open: ${result.reason}`;
-    }
 }
 
 ;// CONCATENATED MODULE: ./build/main.js
