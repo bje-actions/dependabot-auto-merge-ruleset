@@ -81,8 +81,9 @@ Promise.race([main(), timeout.promise])
     } catch (error) {
       // setOutput writes a file and can throw; that must not fail the step.
       core.warning(`Could not report the result: ${messageOf(error)}`);
-    } finally {
-      // The deadline may have won while a request is still in flight.
-      process.exit(0);
     }
-  });
+  })
+  // Last in the chain, so it runs even when a handler above throws, and
+  // exits before an unhandled rejection could set a non-zero code. The
+  // deadline may also have won while a request is still in flight.
+  .finally(() => process.exit(0));
