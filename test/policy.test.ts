@@ -230,6 +230,22 @@ describe('codeOwnerRulesetsOf', () => {
       { id: null },
     ]);
   });
+
+  it('keeps each rule with no ruleset ID in its place in the sequence', () => {
+    expect(
+      codeOwnerRulesetsOf([
+        codeOwners(3),
+        codeOwners(),
+        codeOwners(1),
+        codeOwners(),
+      ]),
+    ).toEqual([
+      { id: 3, statusChecks: false },
+      { id: null },
+      { id: 1, statusChecks: false },
+      { id: null },
+    ]);
+  });
 });
 
 describe('rulesetAccessOf', () => {
