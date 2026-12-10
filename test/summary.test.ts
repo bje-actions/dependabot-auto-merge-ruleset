@@ -2,25 +2,20 @@ import { describe, expect, it } from 'vitest';
 import type { Outcome } from '../src/run';
 import { summaryLineOf } from '../src/summary';
 
+// One row for each Outcome. If an Outcome has no row, the type check fails.
+const lines = {
+  merged: null,
+  'auto-merge-enabled': null,
+  enqueued: null,
+  'already-enabled': null,
+  skipped: '⚠️ Skipped: the reason',
+  'failed-open': '⚠️ Failed open: the reason',
+} satisfies Record<Outcome, string | null>;
+
 describe('summaryLineOf', () => {
-  it.each<Outcome>([
-    'merged',
-    'auto-merge-enabled',
-    'enqueued',
-    'already-enabled',
-  ])('gives no line for %s', (outcome) => {
-    expect(summaryLineOf({ outcome, reason: 'done' })).toBeNull();
-  });
-
-  it('marks a skip with the reason', () => {
+  it.each(Object.entries(lines))('gives the line for %s', (outcome, line) => {
     expect(
-      summaryLineOf({ outcome: 'skipped', reason: 'the author is a person' }),
-    ).toBe('⚠️ Skipped: the author is a person');
-  });
-
-  it('marks a failed-open run with the reason', () => {
-    expect(
-      summaryLineOf({ outcome: 'failed-open', reason: 'the API timed out' }),
-    ).toBe('⚠️ Failed open: the API timed out');
+      summaryLineOf({ outcome: outcome as Outcome, reason: 'the reason' }),
+    ).toBe(line);
   });
 });
