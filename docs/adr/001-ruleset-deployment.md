@@ -93,6 +93,9 @@ orgs in other enterprises and for orgs outside an enterprise.
   - The disable is successful on a queued pull request. If it throws, the run fails open before
     the dequeue.
   - The permissions of the App include the dequeue.
+- Which App permission reads a repository ruleset (`GET /repos/{r}/rulesets/{id}`)? The docs page
+  does not name it. Without it, the code owner check (check 8) fails open, and the action does
+  not approve.
 
 ## Consequences
 

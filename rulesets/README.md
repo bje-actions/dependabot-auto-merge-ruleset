@@ -38,3 +38,28 @@ A ruleset workflow does not use the event filters in the file. Because of this, 
 runs on every pull request. On a pull request that is not from Dependabot, it skips in a few
 seconds on `ubuntu-slim`. A pull request that was open before the ruleset existed gets the
 check after its next push.
+
+## Code owner review
+
+An App cannot be a code owner. Thus its approval does not satisfy a ruleset rule that requires
+a code owner review. Auto-merge and the merge queue then wait for a review that does not come.
+The action finds this rule on the base branch and skips (check 8 in the
+[README](../README.md#code-owner-review)). The job summary names the ruleset and the condition
+that failed.
+
+The bypass modes are not steps of one scale:
+
+- "Always allow" (`always`) and "For pull requests only" (`pull_request`) keep the ruleset in
+  force for the App. The App can override a rule only on a direct merge. Auto-merge and the
+  merge queue never do a direct merge. Thus these two modes do not work.
+- With `exempt`, GitHub does not evaluate the ruleset for the App. Then auto-merge can complete.
+
+The fix has two parts:
+
+1. Move the code owner review rule into a separate ruleset. Keep the required status checks in a
+   different ruleset. An exemption applies to the full ruleset, so it also removes the status
+   checks for the App.
+2. Add the App to the bypass list of the code owner ruleset in `exempt` mode.
+
+The action reads `current_user_can_bypass` from `GET /repos/{owner}/{repo}/rulesets/{id}` with
+the App token. It passes only when the value is `exempt`. A read error makes the run fail open.
