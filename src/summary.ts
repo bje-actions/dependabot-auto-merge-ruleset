@@ -39,12 +39,15 @@ const WHY_EXEMPT = [
 ].join('\n\n');
 
 const FIX = [
-  'To fix it, move the code owner review rule into a separate ruleset.',
+  'To fix it, move the rule that requires a code owner review into a separate ruleset.',
   'In that ruleset, add the App to the bypass list in `exempt` mode.',
   'Keep the required status checks in a different ruleset. An exemption applies to the full ruleset.',
 ].join(' ');
 
-/** The UI name and the bypass mode for each value that does not work. */
+/**
+ * The UI name and the bypass mode for the two `current_user_can_bypass`
+ * values that name a bypass mode. Other values get no mode sentence.
+ */
 const MODES = new Map([
   ['always', '"Always allow" mode (`always`)'],
   [
@@ -89,8 +92,11 @@ function problemOf(block: CodeOwnerBlock): string {
 /**
  * The job summary text for a code owner skip: the problem, why only
  * `exempt` works, and the fix. It names an `always` or `pull_requests_only`
- * bypass mode, also for a status checks block.
+ * bypass mode, also for a status checks block. A `no-id` block gets no fix,
+ * because an exemption does not give the rule a ruleset ID.
  */
 export function codeOwnerDetailOf(block: CodeOwnerBlock): string {
-  return [problemOf(block), NO_REVIEW, WHY_EXEMPT, FIX].join('\n\n');
+  const parts = [problemOf(block), NO_REVIEW];
+  if (block.kind !== 'no-id') parts.push(WHY_EXEMPT, FIX);
+  return parts.join('\n\n');
 }

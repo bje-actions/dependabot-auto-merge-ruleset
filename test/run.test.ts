@@ -505,7 +505,7 @@ describe('run: a code owner review rule (check 8)', () => {
     'An App cannot be a code owner. Thus its approval does not satisfy a code owner review. Exempt (`exempt`) is a different type of setting from "Always allow" (`always`) and "For pull requests only" (`pull_request`). It is not a stronger version of them.\n\n' +
     'With those two modes, the ruleset stays in force for the App. The App can override a rule only on a direct merge. Auto-merge and the merge queue never do a direct merge. With `exempt`, GitHub does not evaluate the ruleset for the App. Then auto-merge can complete.';
   const FIX =
-    'To fix it, move the code owner review rule into a separate ruleset. In that ruleset, add the App to the bypass list in `exempt` mode. Keep the required status checks in a different ruleset. An exemption applies to the full ruleset.';
+    'To fix it, move the rule that requires a code owner review into a separate ruleset. In that ruleset, add the App to the bypass list in `exempt` mode. Keep the required status checks in a different ruleset. An exemption applies to the full ruleset.';
   const detailOf = (problem: string) =>
     [problem, NO_REVIEW, WHY_EXEMPT, FIX].join('\n\n');
   const ALWAYS =
@@ -614,10 +614,11 @@ describe('run: a code owner review rule (check 8)', () => {
   it('skips with no ruleset read when a code owner rule has no ruleset ID', async () => {
     await expectSkip(
       { rules: [statusChecksIn(10), codeOwnerRule()], rulesets: {} },
-      'a code owner review rule has no ruleset ID, so the action cannot read its ruleset',
-      detailOf(
+      'a rule that requires a code owner review has no ruleset ID, so the action cannot read its ruleset',
+      [
         'A ruleset requires a code owner review, but the API gives no ruleset ID for the rule. The action cannot read that ruleset.',
-      ),
+        NO_REVIEW,
+      ].join('\n\n'),
     );
   });
 
@@ -697,7 +698,7 @@ describe('run: a code owner review rule (check 8)', () => {
 
   it('does not take back an auto-merge that this App enabled before', async () => {
     const mine = { method: 'SQUASH', app: SLUG } as const;
-    const { result, pr } = await runWith({
+    const { result, pr, log } = await runWith({
       rules: [statusChecksIn(10), codeOwnerRule(20)],
       rulesets: { 20: { name: 'Code owners', bypass: 'never' } },
       autoMerge: mine,
@@ -713,6 +714,8 @@ describe('run: a code owner review rule (check 8)', () => {
     expect(pr.autoMerge).toEqual(mine);
     expect(pr.queued).toEqual({ app: SLUG });
     expect(pr.approvedBy).toEqual([]);
+    expect(log.notices).toEqual([`Skipped: ${notExempt('Code owners')}.`]);
+    expect(pr.revoked).toBe(true);
   });
 });
 

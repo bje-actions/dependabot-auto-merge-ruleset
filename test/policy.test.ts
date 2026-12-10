@@ -12,6 +12,7 @@ import {
   methodOf,
   propertyValueOf,
   retractionsOf,
+  rulesetAccessOf,
   thresholdOf,
 } from '../src/policy';
 
@@ -124,6 +125,13 @@ describe('branchRuleOf', () => {
     });
   });
 
+  it('gives no ruleset ID when the API gives null', () => {
+    expect(branchRuleOf({ type: 'deletion', ruleset_id: null })).toStrictEqual({
+      type: 'deletion',
+      sourceType: '',
+    });
+  });
+
   it('finds a code owner review on a pull_request rule', () => {
     expect(
       branchRuleOf(pullRequest({ require_code_owner_review: true })),
@@ -219,8 +227,26 @@ describe('codeOwnerRulesetsOf', () => {
 
   it('keeps a code owner rule with no ruleset ID, with no status checks match', () => {
     expect(codeOwnerRulesetsOf([checks(1), codeOwners()])).toEqual([
-      { id: null, statusChecks: false },
+      { id: null },
     ]);
+  });
+});
+
+describe('rulesetAccessOf', () => {
+  it('maps the name and the bypass value', () => {
+    expect(
+      rulesetAccessOf({
+        name: 'Protect main',
+        current_user_can_bypass: 'never',
+      }),
+    ).toEqual({ name: 'Protect main', bypass: 'never' });
+  });
+
+  it('gives a null bypass value, which is not exempt, when the API leaves it out', () => {
+    expect(rulesetAccessOf({ name: 'Protect main' })).toEqual({
+      name: 'Protect main',
+      bypass: null,
+    });
   });
 });
 

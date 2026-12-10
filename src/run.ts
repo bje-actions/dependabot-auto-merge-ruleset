@@ -141,11 +141,12 @@ export async function run(
         `${pr.baseRef} has no repository ruleset that requires status checks`,
       );
     }
-    // An App cannot be a code owner. Thus a code owner review rule stops
-    // auto-merge, unless the App is `exempt` from its ruleset. This skip
-    // does not take back an earlier auto-merge: a code owner can still
-    // approve, and then that auto-merge completes. This check does not find
-    // a code owner review from classic branch protection.
+    // An App cannot be a code owner. Thus a rule that requires a code owner
+    // review stops auto-merge. The rule does not stop it when the App is
+    // `exempt` from its ruleset, and that ruleset has no status checks.
+    // This skip does not take back an earlier auto-merge: a code owner can
+    // still approve, and then that auto-merge completes. This check does not
+    // find a code owner review from classic branch protection.
     for (const ruleset of codeOwnerRulesetsOf(rules)) {
       const block: CodeOwnerBlock | null =
         ruleset.id === null
@@ -269,7 +270,7 @@ async function retract(
 function codeOwnerReasonOf(block: CodeOwnerBlock): string {
   switch (block.kind) {
     case 'no-id':
-      return 'a code owner review rule has no ruleset ID, so the action cannot read its ruleset';
+      return 'a rule that requires a code owner review has no ruleset ID, so the action cannot read its ruleset';
     case 'status-checks':
       return `the ruleset "${block.ruleset}" requires a code owner review and also requires status checks`;
     case 'not-exempt':

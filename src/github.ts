@@ -15,6 +15,7 @@ import {
   type MergeMethod,
   propertyValueOf,
   type RulesetAccess,
+  rulesetAccessOf,
 } from './policy';
 import {
   type PullRequestState,
@@ -99,9 +100,9 @@ export interface Writer {
   readonly slug: string;
   /**
    * The name of a ruleset, and its `current_user_can_bypass` value. The App
-   * token makes that value apply to the App. The repository endpoint also
-   * gives an org or enterprise ruleset (`includes_parents` is true by
-   * default).
+   * token makes that value apply to the App. Only the repository endpoint
+   * gives `current_user_can_bypass`. It also gives an org or enterprise
+   * ruleset (`includes_parents` is true by default).
    */
   ruleset(id: number): Promise<RulesetAccess>;
   state(number: number): Promise<PullRequestState>;
@@ -265,10 +266,7 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
           'GET /repos/{owner}/{repo}/rulesets/{ruleset_id}',
           { ...repo, ruleset_id: id },
         );
-        return {
-          name: data.name,
-          bypass: data.current_user_can_bypass ?? null,
-        };
+        return rulesetAccessOf(data);
       }),
 
     state: (number) =>

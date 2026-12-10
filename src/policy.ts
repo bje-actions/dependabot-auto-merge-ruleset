@@ -48,8 +48,8 @@ export interface BranchRule {
   sourceType: string;
   /** The ID of the ruleset that holds the rule. Absent when the API gives none. */
   rulesetId?: number;
-  /** True for a `pull_request` rule that requires a code owner review. */
-  codeOwnerReview?: boolean;
+  /** Set for a `pull_request` rule that requires a code owner review. */
+  codeOwnerReview?: true;
 }
 
 /**
@@ -59,7 +59,7 @@ export interface BranchRule {
 export interface BranchRuleResponse {
   type: string;
   ruleset_source_type?: string;
-  ruleset_id?: number;
+  ruleset_id?: number | null;
   parameters?: unknown;
 }
 
@@ -72,7 +72,7 @@ export function branchRuleOf(rule: BranchRuleResponse): BranchRule {
     type: rule.type,
     sourceType: rule.ruleset_source_type ?? '',
   };
-  if (rule.ruleset_id !== undefined) result.rulesetId = rule.ruleset_id;
+  if (typeof rule.ruleset_id === 'number') result.rulesetId = rule.ruleset_id;
   const parameters = rule.parameters;
   if (
     rule.type === 'pull_request' &&
@@ -88,13 +88,16 @@ export function branchRuleOf(rule: BranchRuleResponse): BranchRule {
 
 /**
  * A ruleset with an active rule that requires a code owner review. The ID
- * is null when the API gives no ruleset ID for that rule.
+ * is null when the API gives no ruleset ID for that rule. Then the action
+ * cannot read the ruleset, and it cannot find its status checks.
  */
-export interface CodeOwnerRuleset {
-  id: number | null;
-  /** True when the same ruleset also requires status checks. */
-  statusChecks: boolean;
-}
+export type CodeOwnerRuleset =
+  | { id: null }
+  | {
+      id: number;
+      /** True when the same ruleset also requires status checks. */
+      statusChecks: boolean;
+    };
 
 /**
  * Each ruleset that requires a code owner review, in the sequence of the
@@ -111,16 +114,18 @@ export function codeOwnerRulesetsOf(
   const found: CodeOwnerRuleset[] = [];
   for (const rule of rules) {
     if (rule.codeOwnerReview !== true) continue;
-    const id = rule.rulesetId ?? null;
-    if (id !== null && found.some((entry) => entry.id === id)) continue;
+    const id = rule.rulesetId;
+    if (id === undefined) {
+      found.push({ id: null });
+      continue;
+    }
+    if (found.some((entry) => entry.id === id)) continue;
     found.push({
       id,
-      statusChecks:
-        id !== null &&
-        rules.some(
-          (other) =>
-            other.type === 'required_status_checks' && other.rulesetId === id,
-        ),
+      statusChecks: rules.some(
+        (other) =>
+          other.type === 'required_status_checks' && other.rulesetId === id,
+      ),
     });
   }
   return found;
@@ -134,6 +139,20 @@ export function codeOwnerRulesetsOf(
 export interface RulesetAccess {
   name: string;
   bypass: string | null;
+}
+
+/** One ruleset from `GET /repos/{o}/{r}/rulesets/{id}`. */
+export interface RulesetResponse {
+  name: string;
+  current_user_can_bypass?: string;
+}
+
+/**
+ * Maps one ruleset from the API. A missing `current_user_can_bypass` gives
+ * null, which is not `exempt`.
+ */
+export function rulesetAccessOf(data: RulesetResponse): RulesetAccess {
+  return { name: data.name, bypass: data.current_user_can_bypass ?? null };
 }
 
 /**
@@ -157,7 +176,7 @@ export type CodeOwnerBlock =
  * unknown bypass value is not `exempt`.
  */
 export function codeOwnerBlockOf(
-  ruleset: CodeOwnerRuleset,
+  ruleset: Extract<CodeOwnerRuleset, { id: number }>,
   access: RulesetAccess,
 ): CodeOwnerBlock | null {
   const block = { ruleset: access.name, bypass: access.bypass };
