@@ -33,8 +33,8 @@ export interface BranchRule {
 
 /**
  * A ruleset on the repository itself that requires status checks. Inherited
- * rulesets do not count: every repository inherits the enterprise ones,
- * including the one that runs this action.
+ * rulesets do not count: the repository has to require its own checks, or
+ * an approval and auto-merge would merge an untested update (ADR 001).
  */
 export function hasRepoStatusChecks(rules: readonly BranchRule[]): boolean {
   return rules.some(

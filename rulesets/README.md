@@ -11,7 +11,9 @@ Both rulesets require `.github/workflows/pr-dependabot-auto-merge.yml` from this
 Both are `active`. `evaluate` exists only for enterprise rulesets, so an org outside an
 enterprise has to require the check, and the workflow is built for that: the action never
 fails, the step has `continue-on-error: true`, and the action gives up inside the job timeout.
-A pull request is never blocked by this check.
+Once `v1` exists, a pull request is never blocked by this check. A `@v1` that cannot be
+resolved fails in setup and blocks, so create a ruleset only after the first release (see the
+ADR's Consequences).
 
 `repository_id` is this repository's. For an org or enterprise that cannot reach it (for
 example, another enterprise), copy the workflow into a public repository it owns, keep
@@ -26,7 +28,9 @@ gh api -X POST orgs/<org>/rulesets --input rulesets/org-dependabot-auto-merge-ru
 ```
 
 The workflow reads the App from the `GH_APP_CLIENT_ID` and `GH_APP_PRIVATE_KEY` Actions
-secrets of the target repository's org. An org without them passes the check with a notice.
+secrets, expected from the target repository's org. Whether a ruleset-required workflow gets
+them is still open (ADR 001, "Open, to verify in the sandbox rollout"). Without them the check
+passes with a notice.
 
 A ruleset workflow ignores the file's own event filters, so the workflow runs on every pull
 request; on anything but a Dependabot pull request it skips in a few seconds on `ubuntu-slim`.

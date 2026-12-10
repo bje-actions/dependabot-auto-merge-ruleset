@@ -3,8 +3,9 @@
 A GitHub Action that approves Dependabot pull requests and enables auto-merge on them as a
 GitHub App, built to be **required by an org or enterprise ruleset** on every pull request.
 
-It is not a quality gate, so it never fails. On any pull request it does not act on, it passes
-with a notice that says why, and its `outcome` output is `skipped`. An error does not fail it
+It is not a quality gate, so it never fails. When a check below does not hold, it passes with
+a notice that says why, and its `outcome` output is `skipped`. When auto-merge or the merge
+queue already has the pull request, `outcome` is `already-enabled`. An error does not fail it
 either: it passes with a warning and `outcome` is `failed-open`.
 
 ## How it decides
@@ -17,7 +18,7 @@ The checks run in this order. The first that does not hold ends the run with a s
 | 2   | The author is `dependabot[bot]`, and the pull request is open and not a draft                      | the event          |
 | 3   | The `dependabot-auto-merge-semver` custom property is not `disabled`, and is a known value         | workflow token     |
 | 4   | `app-client-id` and `app-private-key` are not empty                                                | inputs             |
-| 5   | The App has an installation on the repository                                                      | App JWT            |
+| 5   | An App installation token can be minted for the repository                                         | App JWT            |
 | 6   | A **repository** ruleset requires status checks on the base branch (inherited rulesets do not count) | workflow token     |
 | 7   | A CODEOWNERS file exists on the base branch (only its presence, the file is not read)              | workflow token     |
 | 8   | The head has not moved since the event, and auto-merge is allowed or the base has a merge queue    | App token          |
@@ -29,6 +30,9 @@ Then, as the App, it approves the pull request (once; it does not stack approval
 - when the pull request can merge now (`CLEAN`, `HAS_HOOKS`, `UNSTABLE`), merges it, because
   the API refuses auto-merge on such a pull request;
 - otherwise enables auto-merge with the first allowed method: squash, merge, rebase.
+
+The merge and auto-merge are pinned to the commit the run checked. A repository that allows
+no merge method gets the approval, then a skip.
 
 This is what `gh pr merge --auto` does. Nothing is checked out: every read is an API call.
 
@@ -87,8 +91,8 @@ distinct identity.
 
 | Input             | Default               | Description                                                                                                         |
 | ----------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `app-client-id`   | required              | Client ID of the GitHub App that approves and merges. When the value is empty (the secret is not set), the action skips and passes. |
-| `app-private-key` | required              | Private key of the same GitHub App. When the value is empty, the action skips and passes.                           |
+| `app-client-id`   | required              | Client ID of the GitHub App that approves and merges. Needs contents: write and pull-requests: write. When the value is empty (the secret is not set), the action skips and passes. |
+| `app-private-key` | required              | Private key of the same GitHub App. When the value is empty (the secret is not set), the action skips and passes.   |
 | `token`           | `${{ github.token }}` | Token for the read-only calls (custom property, branch rules, CODEOWNERS, commits). Needs `contents: read` and `pull-requests: read`. |
 
 ### Outputs

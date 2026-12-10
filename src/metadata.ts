@@ -18,10 +18,11 @@ const BLOCK = /^-{3}\s*\n(updated-dependencies:\s*\n[\s\S]*?)^\.{3}\s*$/m;
 const SEMVER = /^version-update:semver-(patch|minor|major)$/;
 
 /**
- * The highest update type across every dependency the pull request updates.
- * Null when no message carries a block, or when any dependency in the block
- * has no semver update type: an update the action cannot classify is left to
- * a human rather than guessed.
+ * The highest update type across every dependency in the first commit
+ * message that carries a metadata block; later blocks are not read. Null
+ * when no message carries a block, or when that block does not parse or has
+ * a dependency with no semver update type: an update the action cannot
+ * classify is left to a human rather than guessed.
  */
 export function updateTypeOf(messages: readonly string[]): UpdateType | null {
   for (const message of messages) {

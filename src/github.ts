@@ -1,7 +1,8 @@
 // The Octokit adapter: every GitHub call the action makes, behind the two
 // interfaces `run.ts` consumes, so `run.ts` is tested against a fake and this
-// file is exercised by the smoke job in ci.yml. Nothing here checks out the
-// repository: every read is an API call.
+// file is exercised by the sandbox rollout (the smoke job in ci.yml skips
+// before it). Nothing here checks out the repository: every read is an API
+// call.
 import * as core from '@actions/core';
 import { getOctokit } from '@actions/github';
 import { createAppAuth } from '@octokit/auth-app';
@@ -10,7 +11,10 @@ import { throttling } from '@octokit/plugin-throttling';
 import { request } from '@octokit/request';
 import type { BranchRule, MergeMethod, MergeState } from './policy';
 
-/** How many times a rate limited request is retried before giving up. */
+/**
+ * How many times a rate limited request is retried before giving up. A wait
+ * over 60 seconds also gives up, to stay inside the 4 minute deadline.
+ */
 export const MAX_RATE_LIMIT_RETRIES = 2;
 
 export interface Repo {

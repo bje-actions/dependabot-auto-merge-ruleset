@@ -2,8 +2,8 @@ version: 2
 updates:
   # fix(deps): so a dependency bump releases a patch through
   # brianespinosa/release-action, which rewrites the title to feat(deps)!: on a
-  # major bump. A bump changes dist/, which is what consumers run, so it is a
-  # release, not a chore.
+  # major bump. An npm bump changes dist/, which is what consumers run, so it is
+  # a release, not a chore; github-actions bumps use the same prefix to match.
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -14,7 +14,7 @@ outside any enterprise.
 
 - A TypeScript action in this public repository, plus the workflow a ruleset requires,
   deployed the same way as `bje-actions/conflict-label` (its ADR 0001) and
-  `bje-actions/mermaid-preview`. TypeScript over a shell workflow because about ten skip paths
+  `bje-actions/mermaid-preview`. TypeScript over a shell workflow because fifteen skip paths
   need tests, and the enterprise Code Coverage ruleset asks for 95% that vitest measures.
 - **It never fails.** A ruleset workflow runs on every pull request, and an org outside an
   enterprise has no `evaluate` mode, so the check is required and must not block. The action
@@ -22,8 +22,8 @@ outside any enterprise.
   `continue-on-error: true` in case the bundle itself crashes, and the action resolves at 4
   minutes, inside the 5 minute job timeout. The rulesets are `active` to prove the contract.
 - **It acts only when a repository has its own gates.** A repository ruleset requiring status
-  checks on the base branch (inherited rulesets do not count: every repository inherits the
-  enterprise ones, this one included), a CODEOWNERS file, and auto-merge or a merge queue.
+  checks on the base branch (inherited rulesets do not count), a CODEOWNERS file, and
+  auto-merge or a merge queue.
   Without them, an approval and auto-merge would merge an untested update.
 - **The App is an input, not a fixed secret name.** `app-client-id` and `app-private-key` are
   required inputs, so every caller names them, but an empty value (an org without the secret)
@@ -38,9 +38,9 @@ outside any enterprise.
 - **The update type comes from the commit message**, the metadata block that
   `dependabot/fetch-metadata` parses, read through the commits API. A custom property,
   `dependabot-auto-merge-semver`, sets the highest type that merges; unset means `major`.
-- **The author gate is the pull request author**, not `github.actor`, as in the per-repository
-  workflows it replaces: a person pushing a lockfile fix to a Dependabot branch must not drop
-  the pull request out of auto-merge.
+- **The author gate is the pull request author**, not `github.actor`. The per-repository
+  workflows it replaces gate the same way: a person pushing a lockfile fix to a Dependabot
+  branch must not drop the pull request out of auto-merge.
 
 ## Verified before the decision
 
@@ -57,8 +57,9 @@ outside any enterprise.
 
 ## Consequences
 
-- A change merged to `main` here reaches every pull request in every targeted repository on
-  the next `v1` move. CI runs typecheck, lint, tests at 100% coverage, a dist-matches-source
+- A change to the action merged to `main` here reaches every pull request in every targeted
+  repository on the next `v1` move. A change to `.github/workflows/pr-dependabot-auto-merge.yml`
+  reaches them as soon as it merges: the rulesets require that file at `refs/heads/main`. CI runs typecheck, lint, tests at 100% coverage, a dist-matches-source
   check, and a smoke run of the pull request's own build.
 - The ruleset workflow pins `@v1`. `continue-on-error` does not cover an action that cannot
   be resolved: that job fails in setup and, under an `active` ruleset, blocks. Create a ruleset

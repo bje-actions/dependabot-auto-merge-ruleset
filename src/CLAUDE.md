@@ -2,7 +2,9 @@
 
 - `main.ts`: entry point. Reads inputs and the event, wires the adapters, races `run` against the
   4 minute deadline, sets outputs, exits 0. Excluded from coverage with `github.ts`. The smoke job in
-  `ci.yml` runs `main.ts` but skips before any API call; the sandbox rollout exercises `github.ts`.
+  `ci.yml` runs `main.ts`: a pull request from a person skips at the author gate before any API
+  call, and a Dependabot one reads the custom property, then skips on the empty credentials. The
+  sandbox rollout exercises the rest of `github.ts`.
 - `github.ts`: the Octokit adapter. `Reader` uses the workflow token; `Writer` is the App, minted
   by `connector` with `@octokit/auth-app` (the client ID goes in `appId`) and scoped to the one
   repository.

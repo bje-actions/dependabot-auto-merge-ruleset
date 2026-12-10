@@ -50557,15 +50557,19 @@ throttling.triggersNotification = triggersNotification;
 ;// CONCATENATED MODULE: ./build/github.js
 // The Octokit adapter: every GitHub call the action makes, behind the two
 // interfaces `run.ts` consumes, so `run.ts` is tested against a fake and this
-// file is exercised by the smoke job in ci.yml. Nothing here checks out the
-// repository: every read is an API call.
+// file is exercised by the sandbox rollout (the smoke job in ci.yml skips
+// before it). Nothing here checks out the repository: every read is an API
+// call.
 
 
 
 
 
 
-/** How many times a rate limited request is retried before giving up. */
+/**
+ * How many times a rate limited request is retried before giving up. A wait
+ * over 60 seconds also gives up, to stay inside the 4 minute deadline.
+ */
 const MAX_RATE_LIMIT_RETRIES = 2;
 function onRateLimit(retryAfter, options, _octokit, retryCount) {
     const target = `${options.method ?? 'GET'} ${options.url ?? 'unknown'}`;
@@ -50764,10 +50768,11 @@ const UPDATE_TYPES = ['patch', 'minor', 'major'];
 const BLOCK = /^-{3}\s*\n(updated-dependencies:\s*\n[\s\S]*?)^\.{3}\s*$/m;
 const SEMVER = /^version-update:semver-(patch|minor|major)$/;
 /**
- * The highest update type across every dependency the pull request updates.
- * Null when no message carries a block, or when any dependency in the block
- * has no semver update type: an update the action cannot classify is left to
- * a human rather than guessed.
+ * The highest update type across every dependency in the first commit
+ * message that carries a metadata block; later blocks are not read. Null
+ * when no message carries a block, or when that block does not parse or has
+ * a dependency with no semver update type: an update the action cannot
+ * classify is left to a human rather than guessed.
  */
 function updateTypeOf(messages) {
     for (const message of messages) {
@@ -50827,8 +50832,8 @@ function isWithin(update, threshold) {
 }
 /**
  * A ruleset on the repository itself that requires status checks. Inherited
- * rulesets do not count: every repository inherits the enterprise ones,
- * including the one that runs this action.
+ * rulesets do not count: the repository has to require its own checks, or
+ * an approval and auto-merge would merge an untested update (ADR 001).
  */
 function hasRepoStatusChecks(rules) {
     return rules.some((rule) => rule.type === 'required_status_checks' && rule.sourceType === 'Repository');
