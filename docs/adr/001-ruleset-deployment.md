@@ -60,5 +60,8 @@ outside any enterprise.
 - A change merged to `main` here reaches every pull request in every targeted repository on
   the next `v1` move. CI runs typecheck, lint, tests at 100% coverage, a dist-matches-source
   check, and a smoke run of the pull request's own build.
+- The ruleset workflow pins `@v1`. `continue-on-error` does not cover an action that cannot
+  be resolved: that job fails in setup and, under an `active` ruleset, blocks. Create a ruleset
+  only after `v1` exists (the first release is `v1.0.0`), and never delete the tag.
 - The per-repository workflows are removed once the ruleset is active. Repositories that set no
   custom property merge every semver level.

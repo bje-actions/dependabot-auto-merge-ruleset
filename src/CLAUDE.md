@@ -1,8 +1,8 @@
 # src
 
 - `main.ts`: entry point. Reads inputs and the event, wires the adapters, races `run` against the
-  4 minute deadline, sets outputs, exits 0. Excluded from coverage with `github.ts`; the smoke job
-  in `ci.yml` and the sandbox rollout exercise both.
+  4 minute deadline, sets outputs, exits 0. Excluded from coverage with `github.ts`. The smoke job in
+  `ci.yml` runs `main.ts` but skips before any API call; the sandbox rollout exercises `github.ts`.
 - `github.ts`: the Octokit adapter. `Reader` uses the workflow token; `Writer` is the App, minted
   by `connector` with `@octokit/auth-app` (the client ID goes in `appId`) and scoped to the one
   repository.

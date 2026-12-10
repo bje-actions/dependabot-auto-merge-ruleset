@@ -13,9 +13,10 @@ enterprise has to require the check, and the workflow is built for that: the act
 fails, the step has `continue-on-error: true`, and the action gives up inside the job timeout.
 A pull request is never blocked by this check.
 
-`repository_id` is this repository's. A ruleset in another enterprise or org cannot require a
-workflow from a repository outside it; copy the workflow into a public repository there, keep
-`uses: bje-actions/dependabot-auto-merge-ruleset@v1`, and change `repository_id`.
+`repository_id` is this repository's. For an org or enterprise that cannot reach it (for
+example, another enterprise), copy the workflow into a public repository it owns, keep
+`uses: bje-actions/dependabot-auto-merge-ruleset@v1`, and set `repository_id` to that
+repository.
 
 Created by hand with the API, not managed in Terraform:
 

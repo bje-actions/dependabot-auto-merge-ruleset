@@ -204,6 +204,14 @@ describe('run: approves and merges', () => {
     expect(pr.autoMerge).toBe('queue');
   });
 
+  it('joins a merge queue from classic branch protection, which has no ruleset rule', async () => {
+    const { result, pr } = await runWith({
+      state: { autoMergeAllowed: false, mergeQueueEnabled: true },
+    });
+    expect(result.outcome).toBe('enqueued');
+    expect(pr.autoMerge).toBe('queue');
+  });
+
   it('merges directly when the approval leaves the pull request clean', async () => {
     const github = fakeGitHub({}, 'CLEAN');
     const result = await run(event(), CREDENTIALS, github, recordingLog());

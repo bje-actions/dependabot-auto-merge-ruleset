@@ -81,6 +81,7 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
       headSha: HEAD,
       approvers: [],
       autoMergeAllowed: true,
+      mergeQueueEnabled: false,
       ...base,
       merge: {
         mergeStateStatus: 'BLOCKED',

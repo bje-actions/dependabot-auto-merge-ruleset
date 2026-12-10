@@ -37,6 +37,8 @@ export interface PullRequestState {
   approvers: string[];
   /** The repository setting "Allow auto-merge". */
   autoMergeAllowed: boolean;
+  /** What gh reads: a queue from a ruleset or from classic branch protection. */
+  mergeQueueEnabled: boolean;
   merge: MergeState;
 }
 
@@ -155,6 +157,7 @@ export const STATE_QUERY = `
         headRefOid
         mergeStateStatus
         isInMergeQueue
+        isMergeQueueEnabled
         autoMergeRequest { enabledAt }
         latestReviews(first: 100) { nodes { state author { login } } }
       }
@@ -173,6 +176,7 @@ interface StateResponse {
       headRefOid: string;
       mergeStateStatus: string;
       isInMergeQueue: boolean;
+      isMergeQueueEnabled: boolean;
       autoMergeRequest: { enabledAt: string | null } | null;
       latestReviews: { nodes: { state: string; author: { login: string } | null }[] };
     };
@@ -215,6 +219,7 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
             .filter((review) => review.state === 'APPROVED' && review.author !== null)
             .map((review) => review.author?.login ?? ''),
           autoMergeAllowed: settings.autoMergeAllowed,
+          mergeQueueEnabled: pr.isMergeQueueEnabled,
           merge: {
             mergeStateStatus: pr.mergeStateStatus,
             isInMergeQueue: pr.isInMergeQueue,

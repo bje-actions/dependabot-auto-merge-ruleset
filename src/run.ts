@@ -106,7 +106,7 @@ export async function run(
     if (before.headSha !== pr.headSha) {
       return skip(log, 'the pull request has a newer commit; the run for that commit handles it');
     }
-    const mergeQueue = hasMergeQueue(rules);
+    const mergeQueue = hasMergeQueue(rules) || before.mergeQueueEnabled;
     if (!mergeQueue && !before.autoMergeAllowed) {
       return skip(log, 'neither auto-merge nor a merge queue is enabled');
     }
