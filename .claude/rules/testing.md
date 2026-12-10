@@ -6,8 +6,9 @@ paths:
 
 # Tests
 
-- Seams under test: `updateTypeOf`, the `policy.ts` functions, `stateOf` in `state.ts`, and
-  `run` through the fake in `test/helpers.ts`. Agree on a new seam before its first test.
+- Seams under test: `updateTypeOf`, the `policy.ts` functions, `stateOf` in `state.ts`,
+  `summaryLineOf`, and `run` through the fake in `test/helpers.ts`. Agree on a new seam before
+  its first test.
 - The GitHub API is the only boundary, and it is the only thing that the tests fake. The fake
   keeps the pull request in memory. Because of this, a test asserts what is on the pull request
   at the end (approvals, auto-merge, merge). It does not assert which calls the code made, or

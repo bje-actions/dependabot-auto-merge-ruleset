@@ -51116,10 +51116,27 @@ function done(log, outcome, reason) {
     return { outcome, reason };
 }
 
+;// CONCATENATED MODULE: ./build/summary.js
+const MARK = '⚠️';
+function summaryLineOf(result) {
+    switch (result.outcome) {
+        case 'merged':
+        case 'auto-merge-enabled':
+        case 'enqueued':
+        case 'already-enabled':
+            return null;
+        case 'skipped':
+            return `${MARK} Skipped: ${result.reason}`;
+        case 'failed-open':
+            return `${MARK} Failed open: ${result.reason}`;
+    }
+}
+
 ;// CONCATENATED MODULE: ./build/main.js
 // The entry point. It reads the inputs and the event, connects the adapters,
 // and sets the outputs. It does not call core.setFailed. A ruleset can
 // require this check, and the check must not block a pull request.
+
 
 
 
@@ -51168,10 +51185,14 @@ function deadline() {
 async function report(result) {
     setOutput('outcome', result.outcome);
     setOutput('reason', result.reason);
+    const line = summaryLineOf(result);
+    if (line === null) {
+        return;
+    }
     try {
         await summary
             .addHeading('Dependabot auto-merge ruleset', 3)
-            .addRaw(`<b>${result.outcome}</b>: ${result.reason}`, true)
+            .addRaw(line, true)
             .write();
     }
     catch (error) {
