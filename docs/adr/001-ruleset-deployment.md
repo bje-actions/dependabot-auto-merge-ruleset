@@ -94,8 +94,8 @@ orgs in other enterprises and for orgs outside an enterprise.
     the dequeue.
   - The permissions of the App include the dequeue.
 - Which App permission reads a repository ruleset (`GET /repos/{r}/rulesets/{id}`)? The docs page
-  does not name it. Without it, the code owner check (check 8) fails open, and the action does
-  not approve.
+  does not name it. Without it, the read fails when a code owner rule exists. Then the code owner
+  check (check 8) fails open, and the action does not approve.
 
 ## Consequences
 

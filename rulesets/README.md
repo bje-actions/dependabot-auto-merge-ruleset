@@ -45,7 +45,7 @@ An App cannot be a code owner. Thus its approval does not satisfy a ruleset rule
 a code owner review. Auto-merge and the merge queue then wait for a review that does not come.
 The action finds this rule on the base branch and skips (check 8 in the
 [README](../README.md#code-owner-review)). The job summary names the ruleset and the condition
-that failed.
+that failed. If the API gives no ruleset ID for the rule, the summary cannot name the ruleset.
 
 The bypass modes are not steps of one scale:
 
@@ -56,10 +56,11 @@ The bypass modes are not steps of one scale:
 
 The fix has two parts:
 
-1. Move the code owner review rule into a separate ruleset. Keep the required status checks in a
-   different ruleset. An exemption applies to the full ruleset, so it also removes the status
-   checks for the App.
+1. Move the rule that requires a code owner review into a separate ruleset. Keep the required
+   status checks in a different ruleset. An exemption applies to the full ruleset, so it also
+   removes the status checks for the App.
 2. Add the App to the bypass list of the code owner ruleset in `exempt` mode.
 
 The action reads `current_user_can_bypass` from `GET /repos/{owner}/{repo}/rulesets/{id}` with
-the App token. It passes only when the value is `exempt`. A read error makes the run fail open.
+the App token. It passes only when the value is `exempt` and the ruleset does not require status
+checks. A read error makes the run fail open.
