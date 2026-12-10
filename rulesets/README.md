@@ -62,5 +62,5 @@ The fix has two parts:
 2. Add the App to the bypass list of the code owner ruleset in `exempt` mode.
 
 The action reads `current_user_can_bypass` from `GET /repos/{owner}/{repo}/rulesets/{id}` with
-the App token. It passes only when the value is `exempt` and the ruleset does not require status
-checks. A read error makes the run fail open.
+the App token. It passes only when the rule has a ruleset ID, the value is `exempt`, and the
+ruleset does not require status checks. A read error makes the run fail open.
