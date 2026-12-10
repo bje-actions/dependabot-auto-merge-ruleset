@@ -1,12 +1,20 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.14/schema.json",
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**/*.json", "**/*.mts", "**/*.ts", "!dist"]
+    "ignoreUnknown": false,
+    "includes": [
+      "**",
+      "!dist",
+      "!.claude/settings.json",
+      "!.claude/worktrees",
+      "!node_modules",
+      "!pnpm-lock.yaml"
+    ]
   },
   "linter": {
     "enabled": true,
@@ -25,6 +33,25 @@
       "quoteStyle": "single",
       "semicolons": "always",
       "trailingCommas": "all"
+    }
+  },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
+    },
+    "formatter": {
+      "enabled": true
+    },
+    "linter": {
+      "enabled": true
+    }
+  },
+  "yaml": {
+    "formatter": {
+      "enabled": true
+    },
+    "linter": {
+      "enabled": true
     }
   }
 }

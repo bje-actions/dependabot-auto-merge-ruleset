@@ -24,7 +24,7 @@ pre-commit:
         piped: true
         jobs:
           - name: biome
-            glob: "*.{json,mts,ts}"
+            glob: "*.{json,mts,ts,md,yml,yaml}"
             run: env -u GIT_DIR -u GIT_WORK_TREE pnpm exec biome check --write --staged --error-on-warnings --no-errors-on-unmatched
             stage_fixed: true
           - name: sort-package-json
