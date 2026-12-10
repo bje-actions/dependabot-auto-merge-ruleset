@@ -6,7 +6,6 @@
     "useIgnoreFile": true
   },
   "files": {
-    "ignoreUnknown": false,
     "includes": [
       "**",
       "!dist",
@@ -16,41 +15,17 @@
       "!pnpm-lock.yaml"
     ]
   },
-  "linter": {
-    "enabled": true,
-    "rules": {
-      "preset": "recommended"
-    }
-  },
   "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2
+    "indentStyle": "space"
   },
   "javascript": {
     "formatter": {
-      "quoteStyle": "single",
-      "semicolons": "always",
-      "trailingCommas": "all"
+      "quoteStyle": "single"
     }
   },
   "markdown": {
     "parser": {
       "frontmatter": true
-    },
-    "formatter": {
-      "enabled": true
-    },
-    "linter": {
-      "enabled": true
-    }
-  },
-  "yaml": {
-    "formatter": {
-      "enabled": true
-    },
-    "linter": {
-      "enabled": true
     }
   }
 }
