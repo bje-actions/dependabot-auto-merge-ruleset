@@ -24,6 +24,43 @@ import {
  */
 export const MAX_RATE_LIMIT_RETRIES = 2;
 
+/**
+ * The names that `@octokit/graphql` keeps as request options. It does not
+ * export the list. This copy comes from `NON_VARIABLE_OPTIONS` in
+ * `@octokit/graphql` 9.0.6 (`dist-src/graphql.js`). Check it when the
+ * package version changes.
+ */
+type ReservedVariableName =
+  | 'method'
+  | 'baseUrl'
+  | 'url'
+  | 'headers'
+  | 'request'
+  | 'query'
+  | 'mediaType'
+  | 'operationName';
+
+/**
+ * The variables of a GraphQL call. The type refuses the reserved names at
+ * compile time. `RequestParameters` in `@octokit/types` allows any name, and
+ * the package refuses some names only at run time.
+ */
+export type GraphqlVariables = Record<string, unknown> & {
+  [Name in ReservedVariableName]?: never;
+};
+
+/**
+ * Sends a GraphQL call. All GraphQL calls in this file use it, so that
+ * `tsc` finds a reserved variable name.
+ */
+function graphql<Response = unknown>(
+  octokit: Pick<ReturnType<typeof getOctokit>, 'graphql'>,
+  query: string,
+  variables: GraphqlVariables,
+): Promise<Response> {
+  return octokit.graphql<Response>(query, variables);
+}
+
 export interface Repo {
   owner: string;
   repo: string;
@@ -212,7 +249,7 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
 
     state: (number) =>
       describe('reading the pull request state', async () => {
-        const data = await octokit.graphql<StateResponse>(STATE_QUERY, {
+        const data = await graphql<StateResponse>(octokit, STATE_QUERY, {
           ...repo,
           number,
         });
@@ -231,7 +268,8 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
 
     enableAutoMerge: (pullRequestId, method, headSha) =>
       describe('enabling auto-merge', async () => {
-        await octokit.graphql(
+        await graphql(
+          octokit,
           `mutation auto($id: ID!, $mergeMethod: PullRequestMergeMethod, $head: GitObjectID!) {
             enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $mergeMethod, expectedHeadOid: $head }) {
               clientMutationId
@@ -243,7 +281,8 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
 
     merge: (pullRequestId, method, headSha) =>
       describe('merging the pull request', async () => {
-        await octokit.graphql(
+        await graphql(
+          octokit,
           `mutation merge($id: ID!, $mergeMethod: PullRequestMergeMethod!, $head: GitObjectID!) {
             mergePullRequest(input: { pullRequestId: $id, mergeMethod: $mergeMethod, expectedHeadOid: $head }) {
               clientMutationId
@@ -255,7 +294,8 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
 
     disableAutoMerge: (pullRequestId) =>
       describe('turning off auto-merge', async () => {
-        await octokit.graphql(
+        await graphql(
+          octokit,
           `mutation disable($id: ID!) {
             disablePullRequestAutoMerge(input: { pullRequestId: $id }) {
               clientMutationId
@@ -267,7 +307,8 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
 
     dequeue: (pullRequestId) =>
       describe('taking the pull request out of the merge queue', async () => {
-        await octokit.graphql(
+        await graphql(
+          octokit,
           `mutation dequeue($id: ID!) {
             dequeuePullRequest(input: { id: $id }) {
               clientMutationId
