@@ -54,7 +54,8 @@ export interface BranchRule {
 
 /**
  * One rule from `GET /repos/{o}/{r}/rules/branches/{branch}`. The API can
- * leave out `ruleset_id` and `parameters`.
+ * leave out `ruleset_id` and `parameters`. The schema gives no null
+ * `ruleset_id`. The type accepts null as a defense, and null counts as absent.
  */
 export interface BranchRuleResponse {
   type: string;

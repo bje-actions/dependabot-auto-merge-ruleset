@@ -143,7 +143,8 @@ export async function run(
     }
     // An App cannot be a code owner. Thus a rule that requires a code owner
     // review stops auto-merge. The rule does not stop it when the App is
-    // `exempt` from its ruleset, and that ruleset has no status checks.
+    // `exempt` from its ruleset, and that ruleset has no status checks. The
+    // action passes the rule only when the API gives its ruleset ID.
     // This skip does not take back an earlier auto-merge: a code owner can
     // still approve, and then that auto-merge completes. This check does not
     // find a code owner review from classic branch protection.

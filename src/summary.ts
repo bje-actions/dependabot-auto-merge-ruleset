@@ -90,10 +90,11 @@ function problemOf(block: CodeOwnerBlock): string {
 }
 
 /**
- * The job summary text for a code owner skip: the problem, why only
- * `exempt` works, and the fix. It names an `always` or `pull_requests_only`
- * bypass mode, also for a status checks block. A `no-id` block gets no fix,
- * because an exemption does not give the rule a ruleset ID.
+ * The job summary text for a code owner skip: the problem, that a person
+ * must review, why only `exempt` works, and the fix. It names an `always` or
+ * `pull_requests_only` bypass mode, also for a status checks block. A
+ * `no-id` block gets only the problem and the review text. An exemption
+ * does not give the rule a ruleset ID.
  */
 export function codeOwnerDetailOf(block: CodeOwnerBlock): string {
   const parts = [problemOf(block), NO_REVIEW];

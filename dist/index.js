@@ -51126,10 +51126,11 @@ function problemOf(block) {
     }
 }
 /**
- * The job summary text for a code owner skip: the problem, why only
- * `exempt` works, and the fix. It names an `always` or `pull_requests_only`
- * bypass mode, also for a status checks block. A `no-id` block gets no fix,
- * because an exemption does not give the rule a ruleset ID.
+ * The job summary text for a code owner skip: the problem, that a person
+ * must review, why only `exempt` works, and the fix. It names an `always` or
+ * `pull_requests_only` bypass mode, also for a status checks block. A
+ * `no-id` block gets only the problem and the review text. An exemption
+ * does not give the rule a ruleset ID.
  */
 function codeOwnerDetailOf(block) {
     const parts = [problemOf(block), NO_REVIEW];
@@ -51196,7 +51197,8 @@ async function run(event, credentials, deps, log) {
         }
         // An App cannot be a code owner. Thus a rule that requires a code owner
         // review stops auto-merge. The rule does not stop it when the App is
-        // `exempt` from its ruleset, and that ruleset has no status checks.
+        // `exempt` from its ruleset, and that ruleset has no status checks. The
+        // action passes the rule only when the API gives its ruleset ID.
         // This skip does not take back an earlier auto-merge: a code owner can
         // still approve, and then that auto-merge completes. This check does not
         // find a code owner review from classic branch protection.
