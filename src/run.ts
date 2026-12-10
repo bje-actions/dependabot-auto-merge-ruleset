@@ -129,13 +129,13 @@ export async function run(
       case 'already-enabled':
         return done(log, 'already-enabled', 'auto-merge or the merge queue already has it');
       case 'enqueue':
-        await writer.enableAutoMerge(after.id, null);
+        await writer.enableAutoMerge(after.id, null, pr.headSha);
         return done(log, 'enqueued', `a ${update} update, queued to merge`);
       case 'merge':
         await writer.merge(after.id, plan.method, pr.headSha);
         return done(log, 'merged', `a ${update} update, merged (${plan.method.toLowerCase()})`);
       case 'auto':
-        await writer.enableAutoMerge(after.id, plan.method);
+        await writer.enableAutoMerge(after.id, plan.method, pr.headSha);
         return done(
           log,
           'auto-merge-enabled',

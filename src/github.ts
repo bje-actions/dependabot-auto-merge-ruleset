@@ -50,8 +50,15 @@ export interface Writer {
   readonly slug: string;
   state(number: number): Promise<PullRequestState>;
   approve(number: number, headSha: string): Promise<void>;
-  /** A null method lets a merge queue decide. */
-  enableAutoMerge(pullRequestId: string, method: MergeMethod | null): Promise<void>;
+  /**
+   * A null method lets a merge queue decide. GitHub refuses when the head is
+   * no longer `headSha`, so a newer commit is left to the run for that commit.
+   */
+  enableAutoMerge(
+    pullRequestId: string,
+    method: MergeMethod | null,
+    headSha: string,
+  ): Promise<void>;
   merge(pullRequestId: string, method: MergeMethod, headSha: string): Promise<void>;
   /** Best effort: the token expires within the hour regardless. */
   revoke(): Promise<void>;
@@ -245,15 +252,15 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
         });
       }),
 
-    enableAutoMerge: (pullRequestId, method) =>
+    enableAutoMerge: (pullRequestId, method, headSha) =>
       describe('enabling auto-merge', async () => {
         await octokit.graphql(
-          `mutation auto($id: ID!, $method: PullRequestMergeMethod) {
-            enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method }) {
+          `mutation auto($id: ID!, $method: PullRequestMergeMethod, $head: GitObjectID!) {
+            enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) {
               clientMutationId
             }
           }`,
-          { id: pullRequestId, method },
+          { id: pullRequestId, method, head: headSha },
         );
       }),
 

@@ -47,6 +47,8 @@ export interface World {
   connectError?: unknown;
   readError?: unknown;
   writeError?: unknown;
+  /** A commit pushed after the first state read: later reads see it as the head. */
+  pushedDuringRun?: string;
   /** The App's view of the pull request, before any write. */
   state?: Partial<Omit<PullRequestState, 'merge'>> & {
     merge?: Partial<PullRequestState['merge']>;
@@ -56,6 +58,8 @@ export interface World {
 /** What is on the pull request after the run. */
 export interface Outcome {
   approvedBy: string[];
+  /** The commit the App's approval is on. */
+  approvedSha: string | null;
   autoMerge: MergeMethod | 'queue' | null;
   mergedWith: MergeMethod | null;
   revoked: boolean;
@@ -72,6 +76,7 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
   const base = world.state ?? {};
   const pr: Outcome & { state: PullRequestState } = {
     approvedBy: [...(base.approvers ?? [])],
+    approvedSha: null,
     autoMerge: null,
     mergedWith: null,
     revoked: false,
@@ -100,6 +105,14 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
     if (world.writeError !== undefined) throw world.writeError;
     change();
   };
+  /** As GitHub's expectedHeadOid: refuse a write for a head that is not the current one. */
+  const pinned = async (headSha: string, change: () => void) => {
+    if (headSha !== pr.state.headSha) {
+      throw new Error(`the head is ${pr.state.headSha}, not ${headSha}`);
+    }
+    await write(change);
+  };
+  let reads = 0;
   const reader: Reader = {
     customProperty: () => read(world.property ?? null),
     branchRules: () => read(world.rules ?? [STATUS_CHECKS]),
@@ -108,22 +121,29 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
   };
   const writer: Writer = {
     slug: SLUG,
-    state: async () => ({
-      ...pr.state,
-      approvers: [...pr.approvedBy],
-      merge: { ...pr.state.merge },
-    }),
-    approve: (_number, _sha) =>
+    state: async () => {
+      reads += 1;
+      if (reads > 1 && world.pushedDuringRun !== undefined) {
+        pr.state.headSha = world.pushedDuringRun;
+      }
+      return {
+        ...pr.state,
+        approvers: [...pr.approvedBy],
+        merge: { ...pr.state.merge },
+      };
+    },
+    approve: (_number, sha) =>
       write(() => {
         pr.approvedBy.push(SLUG);
+        pr.approvedSha = sha;
         pr.state.merge.mergeStateStatus = pr.afterApproval;
       }),
-    enableAutoMerge: (_id, method) =>
-      write(() => {
+    enableAutoMerge: (_id, method, sha) =>
+      pinned(sha, () => {
         pr.autoMerge = method ?? 'queue';
       }),
-    merge: (_id, method) =>
-      write(() => {
+    merge: (_id, method, sha) =>
+      pinned(sha, () => {
         pr.mergedWith = method;
       }),
     revoke: async () => {

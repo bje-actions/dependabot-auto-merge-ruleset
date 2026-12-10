@@ -4,6 +4,7 @@ import {
   CREDENTIALS,
   event,
   fakeGitHub,
+  HEAD,
   message,
   recordingLog,
   SLUG,
@@ -32,6 +33,11 @@ describe('run: skips, each with a notice and no write', () => {
       'pull_request is not a pull request event',
     ],
     [
+      'another event that carries a pull request',
+      event({}, 'pull_request_review'),
+      'pull_request_review is not a pull request event',
+    ],
+    [
       'a human author',
       event({ author: 'octocat' }),
       'the pull request author is octocat, not dependabot[bot]',
@@ -58,15 +64,19 @@ describe('run: skips, each with a notice and no write', () => {
       reason: 'dependabot-auto-merge-semver is disabled on this repository',
     });
     expect(pr.approvedBy).toEqual([]);
+    // Before the App connects: an opted-out repository mints no token.
+    expect(pr.revoked).toBe(false);
   });
 
   it('the custom property has an unknown value, with a warning', async () => {
-    const { result, log } = await runWith({ property: 'all' });
+    const { result, pr, log } = await runWith({ property: 'all' });
     expect(result).toEqual({
       outcome: 'skipped',
       reason: "dependabot-auto-merge-semver is 'all', which is not a known value",
     });
     expect(log.warnings).toEqual(["dependabot-auto-merge-semver has an unknown value 'all'."]);
+    expect(pr.approvedBy).toEqual([]);
+    expect(pr.revoked).toBe(false);
   });
 
   it.each([
@@ -82,12 +92,13 @@ describe('run: skips, each with a notice and no write', () => {
   });
 
   it('no installation token, for example the App is not installed, with a warning', async () => {
-    const { result, log } = await runWith({ connectError: new Error('Not Found') });
+    const { result, pr, log } = await runWith({ connectError: new Error('Not Found') });
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'could not get an App installation token for this repository',
     });
     expect(log.warnings).toEqual(['Could not get a token for the App: Not Found']);
+    expect(pr.approvedBy).toEqual([]);
   });
 
   it('no repository ruleset requires status checks', async () => {
@@ -102,8 +113,11 @@ describe('run: skips, each with a notice and no write', () => {
   });
 
   it('no CODEOWNERS file', async () => {
-    const { result } = await runWith({ codeowners: false });
+    const { result, pr } = await runWith({ codeowners: false });
     expect(result).toEqual({ outcome: 'skipped', reason: 'main has no CODEOWNERS file' });
+    expect(pr.approvedBy).toEqual([]);
+    // After the App connects, and its token is still revoked.
+    expect(pr.revoked).toBe(true);
   });
 
   it('the head moved since the event', async () => {
@@ -125,11 +139,12 @@ describe('run: skips, each with a notice and no write', () => {
   });
 
   it('the commits carry no update type', async () => {
-    const { result } = await runWith({ messages: ['Bump things'] });
+    const { result, pr } = await runWith({ messages: ['Bump things'] });
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'the commits carry no semver update type',
     });
+    expect(pr.approvedBy).toEqual([]);
   });
 
   it.each([
@@ -154,14 +169,6 @@ describe('run: skips, each with a notice and no write', () => {
       'a minor update is above the dependabot-auto-merge-semver threshold of patch',
     );
   });
-
-  it('the repository allows no merge method', async () => {
-    const { result, pr } = await runWith({
-      state: { merge: { settings: { squash: false, merge: false, rebase: false } } },
-    });
-    expect(result).toEqual({ outcome: 'skipped', reason: 'the repository allows no merge method' });
-    expect(pr.approvedBy).toEqual([SLUG]);
-  });
 });
 
 describe('run: approves and merges', () => {
@@ -172,6 +179,7 @@ describe('run: approves and merges', () => {
       reason: 'a patch update, set to auto-merge (squash)',
     });
     expect(pr.approvedBy).toEqual([SLUG]);
+    expect(pr.approvedSha).toBe(HEAD);
     expect(pr.autoMerge).toBe('SQUASH');
     expect(pr.revoked).toBe(true);
     expect(log.notices).toEqual(['a patch update, set to auto-merge (squash).']);
@@ -242,6 +250,25 @@ describe('run: approves and merges', () => {
     const { result, pr } = await runWith({ state: { merge: { autoMergeEnabled: true } } });
     expect(result.outcome).toBe('already-enabled');
     expect(pr.approvedBy).toEqual([SLUG]);
+  });
+
+  it('approves, then skips when the repository allows no merge method', async () => {
+    const { result, pr } = await runWith({
+      state: { merge: { settings: { squash: false, merge: false, rebase: false } } },
+    });
+    expect(result).toEqual({ outcome: 'skipped', reason: 'the repository allows no merge method' });
+    expect(pr.approvedBy).toEqual([SLUG]);
+    expect(pr.autoMerge).toBeNull();
+  });
+
+  it('enables nothing when a commit lands during the run', async () => {
+    const { result, pr } = await runWith({ pushedDuringRun: 'def456' });
+    expect(result).toEqual({
+      outcome: 'failed-open',
+      reason: `the head is def456, not ${HEAD}`,
+    });
+    expect(pr.approvedSha).toBe(HEAD);
+    expect(pr.autoMerge).toBeNull();
   });
 });
 

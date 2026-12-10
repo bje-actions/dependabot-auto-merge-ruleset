@@ -50700,12 +50700,12 @@ function createWriter(token, repo, slug) {
                 event: 'APPROVE',
             });
         }),
-        enableAutoMerge: (pullRequestId, method) => describe('enabling auto-merge', async () => {
-            await octokit.graphql(`mutation auto($id: ID!, $method: PullRequestMergeMethod) {
-            enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method }) {
+        enableAutoMerge: (pullRequestId, method, headSha) => describe('enabling auto-merge', async () => {
+            await octokit.graphql(`mutation auto($id: ID!, $method: PullRequestMergeMethod, $head: GitObjectID!) {
+            enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) {
               clientMutationId
             }
-          }`, { id: pullRequestId, method });
+          }`, { id: pullRequestId, method, head: headSha });
         }),
         merge: (pullRequestId, method, headSha) => describe('merging the pull request', async () => {
             await octokit.graphql(`mutation merge($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
@@ -50935,13 +50935,13 @@ async function run(event, credentials, deps, log) {
             case 'already-enabled':
                 return done(log, 'already-enabled', 'auto-merge or the merge queue already has it');
             case 'enqueue':
-                await writer.enableAutoMerge(after.id, null);
+                await writer.enableAutoMerge(after.id, null, pr.headSha);
                 return done(log, 'enqueued', `a ${update} update, queued to merge`);
             case 'merge':
                 await writer.merge(after.id, plan.method, pr.headSha);
                 return done(log, 'merged', `a ${update} update, merged (${plan.method.toLowerCase()})`);
             case 'auto':
-                await writer.enableAutoMerge(after.id, plan.method);
+                await writer.enableAutoMerge(after.id, plan.method, pr.headSha);
                 return done(log, 'auto-merge-enabled', `a ${update} update, set to auto-merge (${plan.method.toLowerCase()})`);
             default:
                 return skip(log, 'the repository allows no merge method');
