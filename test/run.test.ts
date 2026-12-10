@@ -19,7 +19,7 @@ async function runWith(world: World = {}, ev = event(), credentials = CREDENTIAL
   return { result, pr: github.pr, log };
 }
 
-describe('run: skips, each with a notice and no write', () => {
+describe('run: the gates, each skip with a notice and no write', () => {
   it.each([
     [
       'a merge_group event',

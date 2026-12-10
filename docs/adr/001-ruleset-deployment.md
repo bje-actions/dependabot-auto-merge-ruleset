@@ -59,8 +59,9 @@ outside any enterprise.
 
 - A change to the action merged to `main` here reaches every pull request in every targeted
   repository on the next `v1` move. A change to `.github/workflows/pr-dependabot-auto-merge.yml`
-  reaches them as soon as it merges: the rulesets require that file at `refs/heads/main`. CI runs typecheck, lint, tests at 100% coverage, a dist-matches-source
-  check, and a smoke run of the pull request's own build.
+  reaches them as soon as it merges: the rulesets require that file at `refs/heads/main`. CI
+  runs typecheck, lint, tests at 100% coverage, a dist-matches-source check, and a smoke run
+  of the pull request's own build.
 - The ruleset workflow pins `@v1`. `continue-on-error` does not cover an action that cannot
   be resolved: that job fails in setup and, under an `active` ruleset, blocks. Create a ruleset
   only after `v1` exists (the first release is `v1.0.0`), and never delete the tag.
