@@ -27,8 +27,9 @@ export const MAX_RATE_LIMIT_RETRIES = 2;
 /**
  * The names that `@octokit/graphql` keeps as request options. It does not
  * export the list. This copy comes from `NON_VARIABLE_OPTIONS` in
- * `@octokit/graphql` 9.0.6 (`dist-src/graphql.js`). Check it when the
- * package version changes.
+ * `@octokit/graphql` 9.0.6 (`dist-src/graphql.js`). The package is a
+ * transitive dependency, so no update prompts a check. Compare this list
+ * with `NON_VARIABLE_OPTIONS` after each `@octokit/graphql` update.
  */
 type ReservedVariableName =
   | 'method'
@@ -42,16 +43,19 @@ type ReservedVariableName =
 
 /**
  * The variables of a GraphQL call. The type refuses the reserved names at
- * compile time. `RequestParameters` in `@octokit/types` allows any name, and
- * the package refuses some names only at run time.
+ * compile time. `RequestParameters` in `@octokit/types` allows any name. At
+ * run time, the package refuses only `query`, `method` and `url`. It uses the
+ * other names as request options, and the variable is lost. The type checks
+ * object literals and typed spreads. It does not check a value of type
+ * `Record<string, unknown>`, or a computed key of type `string`.
  */
 export type GraphqlVariables = Record<string, unknown> & {
   [Name in ReservedVariableName]?: never;
 };
 
 /**
- * Sends a GraphQL call. All GraphQL calls in this file use it, so that
- * `tsc` finds a reserved variable name.
+ * Sends a GraphQL call. Use it for every GraphQL call in this file. Do not
+ * call `octokit.graphql` directly. Then `tsc` finds a reserved variable name.
  */
 function graphql<Response = unknown>(
   octokit: Pick<ReturnType<typeof getOctokit>, 'graphql'>,

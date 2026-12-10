@@ -1,7 +1,8 @@
 // A type-only check. `pnpm typecheck` compiles this file, and vitest does not
 // collect it, because the name has no `.test` part. Each reserved name must
-// fail to compile. If `GraphqlVariables` gets wider, an unused
-// `@ts-expect-error` line fails the typecheck.
+// fail to compile. If the type allows more names, an unused
+// `@ts-expect-error` line fails the typecheck. This file does not find a
+// change in the package list. It does not find a call that skips `graphql`.
 import type { GraphqlVariables } from '../src/github';
 
 // A normal variable set must compile.
@@ -34,3 +35,13 @@ export const mediaType: GraphqlVariables = { mediaType: {} };
 
 // @ts-expect-error `operationName` is a reserved name.
 export const operationName: GraphqlVariables = { operationName: 'x' };
+
+// A value of `undefined` is also refused.
+// @ts-expect-error `method` must be absent.
+export const undef: GraphqlVariables = { method: undefined };
+
+declare const withMethod: { id: string; method: string };
+
+// A spread of a typed value with a reserved name is refused.
+// @ts-expect-error `method` comes in with the spread.
+export const spread: GraphqlVariables = { ...withMethod };

@@ -50807,8 +50807,8 @@ function setBy(actor) {
  */
 const MAX_RATE_LIMIT_RETRIES = 2;
 /**
- * Sends a GraphQL call. All GraphQL calls in this file use it, so that
- * `tsc` finds a reserved variable name.
+ * Sends a GraphQL call. Use it for every GraphQL call in this file. Do not
+ * call `octokit.graphql` directly. Then `tsc` finds a reserved variable name.
  */
 function github_graphql(octokit, query, variables) {
     return octokit.graphql(query, variables);
