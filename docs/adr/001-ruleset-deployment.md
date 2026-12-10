@@ -67,6 +67,11 @@ outside any enterprise.
 
 - Whether a ruleset-required workflow gets the target org's Actions secrets. Until verified
   the action passes with "no App credentials", which is the designed fallback.
+- The take-back mutations, `disablePullRequestAutoMerge` and `dequeuePullRequest`, have not
+  run against GitHub. To verify: that `mergeQueueEntry.enqueuer` is the App when its
+  auto-merge put the pull request in the queue, that the disable succeeds on a queued pull
+  request (if it throws, the run fails open before the dequeue), and that the App's
+  permissions cover the dequeue.
 
 ## Consequences
 

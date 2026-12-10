@@ -177,7 +177,8 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
       pinned(sha, () => {
         pr.mergedWith = method;
       }),
-    // GitHub refuses both when there is nothing to undo.
+    // Stricter than GitHub may be: refuse when there is nothing to undo, so a
+    // test fails if the run calls either one without cause.
     disableAutoMerge: () =>
       write(() => {
         if (pr.autoMerge === null) throw new Error('auto-merge is not on');

@@ -8,8 +8,9 @@ export interface PullRequestState {
   headSha: string;
   /**
    * Logins whose latest review is an approval of the current head. An App's
-   * login is its slug. An approval of an older commit does not count: a
-   * ruleset that requires approval of the most recent push ignores it.
+   * login is its slug. An approval of an older commit does not count: with
+   * "require approval of the most recent reviewable push", a reviewer has
+   * to approve again after that push (GitHub docs, About protected branches).
    */
   approvers: string[];
   /** The repository setting "Allow auto-merge". */
