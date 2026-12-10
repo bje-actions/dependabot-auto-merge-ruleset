@@ -128,9 +128,9 @@ from a different identity.
 | `outcome` | `merged`, `auto-merge-enabled`, `enqueued`, `already-enabled`, `skipped`, or `failed-open`. |
 | `reason`  | Why the action did what it did, or why it skipped or failed open.                           |
 
-A skipped or failed-open run also writes a job summary. It has one line, with the warning mark
-and the reason: `⚠️ Skipped: <reason>` or `⚠️ Failed open: <reason>`. A successful run writes no
-job summary.
+A skipped or failed-open run also writes a job summary. It has the heading `Dependabot auto-merge
+ruleset`, then one line: `⚠️ Skipped: <reason>` or `⚠️ Failed open: <reason>`. The other four
+outcomes write no job summary.
 
 ## License
 

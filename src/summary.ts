@@ -1,6 +1,6 @@
 // The job summary line. A success gives no line. A skip or a failed-open run
-// gives one line that starts with the warning mark. The text is the same as
-// the notice and the warning in run.ts.
+// gives one line that starts with the warning mark. The line ends with the
+// `reason` output.
 import type { Result } from './run';
 
 const MARK = '⚠️';

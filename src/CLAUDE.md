@@ -1,8 +1,9 @@
 # src
 
 - `main.ts`: the entry point. It reads the inputs and the event and connects the adapters. Then
-  it races `run` against the 4 minute deadline, sets the outputs, writes the job summary when
-  `summaryLineOf` gives a line, and exits 0. The coverage excludes it and `github.ts`.
+  it races `run` against the 4 minute deadline and sets the outputs. It writes the job summary
+  only when `summaryLineOf` gives a line. Then it exits 0. The coverage excludes it and
+  `github.ts`.
   - The smoke job in `ci.yml` runs `main.ts`. For a pull request from a person, the action skips
     at the author gate before an API call. For a Dependabot pull request, the action reads the
     custom property, then skips on the empty credentials. The sandbox rollout tests the rest of
@@ -20,8 +21,8 @@
 - `policy.ts`: pure rules. These are the custom property, repository-only status checks, merge
   queue, merge method sequence, `mergePlanOf` and `retractionsOf`. `mergePlanOf` does the same as
   `gh pr merge --auto`.
-- `summary.ts`: `summaryLineOf` turns a `Result` into the job summary line. It gives `null` for a
-  success. A skip or a failed-open run gets a line with the warning mark.
+- `summary.ts`: `summaryLineOf` makes the job summary line from a `Result`. It gives `null` for
+  the four success outcomes. A skip or a failed-open run gets a line with the warning mark.
 - `metadata.ts`: the semver update type from Dependabot's commit message block.
 - `../dist/index.js`: the ncc bundle that consumers run. Git tracks it. lefthook rebuilds it on
   commits that change `src/*.ts`, `package.json` or `pnpm-lock.yaml`. CI fails when it does not
