@@ -144,7 +144,8 @@ export async function run(
     // An App cannot be a code owner. Thus a code owner review rule stops
     // auto-merge, unless the App is `exempt` from its ruleset. This skip
     // does not take back an earlier auto-merge: a code owner can still
-    // approve, and then that auto-merge completes.
+    // approve, and then that auto-merge completes. This check does not find
+    // a code owner review from classic branch protection.
     for (const ruleset of codeOwnerRulesetsOf(rules)) {
       const block: CodeOwnerBlock | null =
         ruleset.id === null

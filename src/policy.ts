@@ -100,6 +100,10 @@ export interface CodeOwnerRuleset {
  * Each ruleset that requires a code owner review, in the sequence of the
  * rules. A ruleset shows one time only. A code owner rule with no ruleset ID
  * gives an entry with a null ID. Thus the gate cannot pass it in silence.
+ *
+ * Limits: classic branch protection gives no rule here, so this function
+ * cannot find its code owner review. Only a `required_status_checks` rule
+ * counts as a shared rule.
  */
 export function codeOwnerRulesetsOf(
   rules: readonly BranchRule[],

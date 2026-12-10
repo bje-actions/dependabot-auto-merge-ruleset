@@ -50679,6 +50679,10 @@ function branchRuleOf(rule) {
  * Each ruleset that requires a code owner review, in the sequence of the
  * rules. A ruleset shows one time only. A code owner rule with no ruleset ID
  * gives an entry with a null ID. Thus the gate cannot pass it in silence.
+ *
+ * Limits: classic branch protection gives no rule here, so this function
+ * cannot find its code owner review. Only a `required_status_checks` rule
+ * counts as a shared rule.
  */
 function codeOwnerRulesetsOf(rules) {
     const found = [];
@@ -51179,7 +51183,8 @@ async function run(event, credentials, deps, log) {
         // An App cannot be a code owner. Thus a code owner review rule stops
         // auto-merge, unless the App is `exempt` from its ruleset. This skip
         // does not take back an earlier auto-merge: a code owner can still
-        // approve, and then that auto-merge completes.
+        // approve, and then that auto-merge completes. This check does not find
+        // a code owner review from classic branch protection.
         for (const ruleset of codeOwnerRulesetsOf(rules)) {
             const block = ruleset.id === null
                 ? { kind: 'no-id' }

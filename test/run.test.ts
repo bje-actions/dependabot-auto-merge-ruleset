@@ -703,7 +703,13 @@ describe('run: a code owner review rule (check 8)', () => {
       autoMerge: mine,
       queued: { app: SLUG },
     });
-    expect(result.reason).toBe(notExempt('Code owners'));
+    expect(result).toEqual({
+      outcome: 'skipped',
+      reason: notExempt('Code owners'),
+      detail: detailOf(
+        'The ruleset "Code owners" requires a code owner review, and the App is not exempt from it. The API gives `never` for the App, not `exempt`.',
+      ),
+    });
     expect(pr.autoMerge).toEqual(mine);
     expect(pr.queued).toEqual({ app: SLUG });
     expect(pr.approvedBy).toEqual([]);
