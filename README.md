@@ -12,17 +12,17 @@ either: it passes with a warning and `outcome` is `failed-open`.
 
 The checks run in this order. The first that does not hold ends the run with a skip.
 
-| #   | Check                                                                                              | Read with          |
-| --- | -------------------------------------------------------------------------------------------------- | ------------------ |
-| 1   | The event is `pull_request_target` or `pull_request`                                               | the event          |
-| 2   | The author is `dependabot[bot]`, and the pull request is open and not a draft                      | the event          |
-| 3   | The `dependabot-auto-merge-semver` custom property is not `disabled`, and is a known value         | workflow token     |
-| 4   | `app-client-id` and `app-private-key` are not empty                                                | inputs             |
-| 5   | An App installation token can be minted for the repository                                         | App JWT            |
-| 6   | A **repository** ruleset requires status checks on the base branch (inherited rulesets do not count) | workflow token     |
-| 7   | A CODEOWNERS file exists on the base branch (only its presence, the file is not read)              | workflow token     |
-| 8   | The head has not moved since the event, and auto-merge is allowed or the base has a merge queue    | App token          |
-| 9   | The semver update type is at or below the custom property's level                                  | workflow token     |
+| #   | Check                                                                                                | Read with      |
+| --- | ---------------------------------------------------------------------------------------------------- | -------------- |
+| 1   | The event is `pull_request_target` or `pull_request`                                                 | the event      |
+| 2   | The author is `dependabot[bot]`, and the pull request is open and not a draft                        | the event      |
+| 3   | The `dependabot-auto-merge-semver` custom property is not `disabled`, and is a known value           | workflow token |
+| 4   | `app-client-id` and `app-private-key` are not empty                                                  | inputs         |
+| 5   | An App installation token can be minted for the repository                                           | App JWT        |
+| 6   | A **repository** ruleset requires status checks on the base branch (inherited rulesets do not count) | workflow token |
+| 7   | A CODEOWNERS file exists on the base branch (only its presence, the file is not read)                | workflow token |
+| 8   | The head has not moved since the event, and auto-merge is allowed or the base has a merge queue      | App token      |
+| 9   | The semver update type is at or below the custom property's level                                    | workflow token |
 
 Then, as the App, it approves the pull request (once; it does not stack approvals) and:
 
@@ -40,13 +40,13 @@ This is what `gh pr merge --auto` does. Nothing is checked out: every read is an
 
 A single-select custom property on the repository.
 
-| Value      | Merges                                |
-| ---------- | ------------------------------------- |
-| not set    | patch, minor and major (as `major`)   |
-| `major`    | patch, minor and major                |
-| `minor`    | patch and minor                       |
-| `patch`    | patch only                            |
-| `disabled` | nothing                               |
+| Value      | Merges                              |
+| ---------- | ----------------------------------- |
+| not set    | patch, minor and major (as `major`) |
+| `major`    | patch, minor and major              |
+| `minor`    | patch and minor                     |
+| `patch`    | patch only                          |
+| `disabled` | nothing                             |
 
 The update type comes from the metadata block Dependabot writes into its commit message, as
 `dependabot/fetch-metadata` reads it. A grouped update counts as its highest update type. A
@@ -89,18 +89,18 @@ distinct identity.
 
 ### Inputs
 
-| Input             | Default               | Description                                                                                                         |
-| ----------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Input             | Default               | Description                                                                                                                                                                         |
+| ----------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app-client-id`   | required              | Client ID of the GitHub App that approves and merges. Needs contents: write and pull-requests: write. When the value is empty (the secret is not set), the action skips and passes. |
-| `app-private-key` | required              | Private key of the same GitHub App. When the value is empty (the secret is not set), the action skips and passes.   |
-| `token`           | `${{ github.token }}` | Token for the read-only calls (custom property, branch rules, CODEOWNERS, commits). Needs `contents: read` and `pull-requests: read`. |
+| `app-private-key` | required              | Private key of the same GitHub App. When the value is empty (the secret is not set), the action skips and passes.                                                                   |
+| `token`           | `${{ github.token }}` | Token for the read-only calls (custom property, branch rules, CODEOWNERS, commits). Needs `contents: read` and `pull-requests: read`.                                               |
 
 ### Outputs
 
-| Output    | Description                                                                         |
-| --------- | ----------------------------------------------------------------------------------- |
+| Output    | Description                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------- |
 | `outcome` | `merged`, `auto-merge-enabled`, `enqueued`, `already-enabled`, `skipped`, or `failed-open`. |
-| `reason`  | Why the action did what it did, or why it skipped or failed open.                   |
+| `reason`  | Why the action did what it did, or why it skipped or failed open.                           |
 
 The same line goes to the job summary.
 

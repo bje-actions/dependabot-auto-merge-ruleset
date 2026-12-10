@@ -3,8 +3,8 @@
 Both rulesets require `.github/workflows/pr-dependabot-auto-merge.yml` from this repository at
 `refs/heads/main` on the default branch of every repository they target.
 
-| File                                         | Scope                                         |
-| -------------------------------------------- | --------------------------------------------- |
+| File                                            | Scope                                          |
+| ----------------------------------------------- | ---------------------------------------------- |
 | `enterprise-dependabot-auto-merge-ruleset.json` | Every repository in every org of an enterprise |
 | `org-dependabot-auto-merge-ruleset.json`        | Every repository in one org                    |
 

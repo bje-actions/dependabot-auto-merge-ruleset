@@ -97,8 +97,8 @@ jobs:
         id: smoke
         uses: ./
         with:
-          app-client-id: ''
-          app-private-key: ''
+          app-client-id: ""
+          app-private-key: ""
 
       - name: The smoke test must have skipped for the expected reason
         env:
