@@ -21,9 +21,9 @@ savePrefix: ""
 strictPeerDependencies: true
 autoInstallPeers: false
 
-# One virtual store per machine, so each worktree's node_modules holds only
-# symlinks. CI overrides it to project: https://pnpm.io/global-virtual-store
-virtualStoreType: global
+# No virtualStoreType: global here. ncc writes each module's path into the
+# committed dist/index.js, and a global store puts machine-specific paths there
+# (../../Library/pnpm/store/...), so dist/ would never match CI's build.
 
 # pnpm 11 and later fail the install (ERR_PNPM_IGNORED_BUILDS) when a dependency
 # has a build script that allowBuilds does not list. false denies the script,
