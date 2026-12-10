@@ -51031,10 +51031,18 @@ Promise.race([main(), timeout.promise])
     return { outcome: 'failed-open', reason: messageOf(error) };
 })
     .then(async (result) => {
-    timeout.clear();
-    await report(result);
-    // The deadline may have won while a request is still in flight.
-    process.exit(0);
+    try {
+        timeout.clear();
+        await report(result);
+    }
+    catch (error) {
+        // setOutput writes a file and can throw; that must not fail the step.
+        warning(`Could not report the result: ${messageOf(error)}`);
+    }
+    finally {
+        // The deadline may have won while a request is still in flight.
+        process.exit(0);
+    }
 });
 
 })();
