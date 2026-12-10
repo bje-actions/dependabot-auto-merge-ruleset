@@ -128,7 +128,9 @@ from a different identity.
 | `outcome` | `merged`, `auto-merge-enabled`, `enqueued`, `already-enabled`, `skipped`, or `failed-open`. |
 | `reason`  | Why the action did what it did, or why it skipped or failed open.                           |
 
-The action also writes the same line to the job summary.
+A skipped or failed-open run also writes a job summary. It has one line, with the warning mark
+and the reason: `⚠️ Skipped: <reason>` or `⚠️ Failed open: <reason>`. A successful run writes no
+job summary.
 
 ## License
 

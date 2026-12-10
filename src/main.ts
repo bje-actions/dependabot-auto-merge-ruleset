@@ -5,6 +5,7 @@ import * as core from '@actions/core';
 import { context } from '@actions/github';
 import { connector, createReader, messageOf } from './github';
 import { type Result, run } from './run';
+import { summaryLineOf } from './summary';
 
 /**
  * Less than the 5 minute timeout of the workflow job. If the job gets to
@@ -59,10 +60,14 @@ function deadline(): { promise: Promise<Result>; clear: () => void } {
 async function report(result: Result): Promise<void> {
   core.setOutput('outcome', result.outcome);
   core.setOutput('reason', result.reason);
+  const line = summaryLineOf(result);
+  if (line === null) {
+    return;
+  }
   try {
     await core.summary
       .addHeading('Dependabot auto-merge ruleset', 3)
-      .addRaw(`<b>${result.outcome}</b>: ${result.reason}`, true)
+      .addRaw(line, true)
       .write();
   } catch (error) {
     core.debug(`writing the job summary: ${messageOf(error)}`);
