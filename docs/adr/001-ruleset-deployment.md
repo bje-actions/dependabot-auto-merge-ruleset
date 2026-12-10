@@ -14,7 +14,7 @@ outside any enterprise.
 
 - A TypeScript action in this public repository, plus the workflow a ruleset requires,
   deployed the same way as `bje-actions/conflict-label` (its ADR 0001) and
-  `bje-actions/mermaid-preview`. TypeScript over a shell workflow because fifteen skip paths
+  `bje-actions/mermaid-preview`. TypeScript over a shell workflow because eighteen skip paths
   need tests, and the enterprise Code Coverage ruleset asks for 95% that vitest measures.
 - **It never fails.** A ruleset workflow runs on every pull request, and an org outside an
   enterprise has no `evaluate` mode, so the check is required and must not block. The action
@@ -38,6 +38,19 @@ outside any enterprise.
 - **The update type comes from the commit message**, the metadata block that
   `dependabot/fetch-metadata` parses, read through the commits API. A custom property,
   `dependabot-auto-merge-semver`, sets the highest type that merges; unset means `major`.
+- **It takes back only what it set up.** Dependabot can rebuild a pull request in place, so
+  an update the App set to auto-merge can later exceed the threshold, lose its semver update
+  type, or land on a repository that has since set the property to `disabled`. Then the action
+  turns off the auto-merge (`disablePullRequestAutoMerge`) and dequeues the pull request
+  (`dequeuePullRequest`), but only when the actor that set it up (`autoMergeRequest.enabledBy`,
+  `mergeQueueEntry.enqueuer`) is a `Bot` whose login is the App's slug. bork-ltd/catalog and
+  bork-ltd/farm show `enabledBy` as `Bot` `bje-merge` on the auto-merges the old workflow set.
+  A person's `gh pr merge --auto` is a deliberate choice and stays. It dequeues as well because
+  GitHub's merge queue docs do not say a push removes a queued pull request. Neither mutation
+  takes an expected head, so the action does not act when the head moved: the run for the new
+  commit decides. A push in the gap after its read can still lose its auto-merge, which errs
+  toward not merging. The App's approval stays; with no auto-merge it merges nothing by
+  itself.
 - **The author gate is the pull request author**, not `github.actor`. The per-repository
   workflows it replaces gate the same way: a person pushing a lockfile fix to a Dependabot
   branch must not drop the pull request out of auto-merge.

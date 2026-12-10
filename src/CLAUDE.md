@@ -7,11 +7,15 @@
   sandbox rollout exercises the rest of `github.ts`.
 - `github.ts`: the Octokit adapter. `Reader` uses the workflow token; `Writer` is the App, minted
   by `connector` with `@octokit/auth-app` (the client ID goes in `appId`) and scoped to the one
-  repository.
+  repository. Keep parsing out of it: parsers belong in `state.ts` or `policy.ts`, where tests
+  reach them.
+- `state.ts`: the pull request state query and `stateOf`, its parser: approvals of the current
+  head only, and which App (a `Bot` login) set up an auto-merge or a queue entry.
 - `run.ts`: the gates in order (README table), then approve and merge. Every skip is a notice
-  and `outcome=skipped`; every error is `failed-open`.
+  and `outcome=skipped`; every error is `failed-open`. `retract` turns off an auto-merge or queue
+  entry this App set up, before the `disabled`, no-update-type and threshold skips.
 - `policy.ts`: pure rules: the custom property, repository-only status checks, merge queue,
-  merge method order, and `mergePlanOf`, which mirrors `gh pr merge --auto`.
+  merge method order, `mergePlanOf`, which mirrors `gh pr merge --auto`, and `retractionsOf`.
 - `metadata.ts`: the semver update type from Dependabot's commit message block.
 - `../dist/index.js`: the ncc bundle consumers run. Committed; lefthook rebuilds it on commits
   touching `src/*.ts`, `package.json` or `pnpm-lock.yaml`, and CI fails when it does not match.

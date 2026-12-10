@@ -20,9 +20,9 @@ const SEMVER = /^version-update:semver-(patch|minor|major)$/;
 /**
  * The highest update type across every dependency in the first commit
  * message that carries a metadata block; later blocks are not read. Null
- * when no message carries a block, or when that block does not parse or has
- * a dependency with no semver update type: an update the action cannot
- * classify is left to a human rather than guessed.
+ * when no message carries a block, or when that block does not parse, lists
+ * no dependencies, or has a dependency with no semver update type: an update
+ * the action cannot classify is left to a human rather than guessed.
  */
 export function updateTypeOf(messages: readonly string[]): UpdateType | null {
   for (const message of messages) {

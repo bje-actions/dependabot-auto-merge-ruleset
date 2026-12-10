@@ -10,31 +10,48 @@ either: it passes with a warning and `outcome` is `failed-open`.
 
 ## How it decides
 
-The checks run in this order. The first that does not hold ends the run with a skip.
+The checks run in this order. The first that does not hold ends the run with a skip. A skip
+marked "takes back" first undoes what this App set up on the pull request earlier (see
+[Taking back an auto-merge](#taking-back-an-auto-merge)).
 
 | #   | Check                                                                                                | Read with      |
 | --- | ---------------------------------------------------------------------------------------------------- | -------------- |
 | 1   | The event is `pull_request_target` or `pull_request`                                                 | the event      |
 | 2   | The author is `dependabot[bot]`, and the pull request is open and not a draft                        | the event      |
-| 3   | The `dependabot-auto-merge-semver` custom property is not `disabled`, and is a known value           | workflow token |
+| 3   | The `dependabot-auto-merge-semver` custom property is a known value                                  | workflow token |
 | 4   | `app-client-id` and `app-private-key` are not empty                                                  | inputs         |
 | 5   | An App installation token can be minted for the repository                                           | App JWT        |
-| 6   | A **repository** ruleset requires status checks on the base branch (inherited rulesets do not count) | workflow token |
-| 7   | A CODEOWNERS file exists on the base branch (only its presence, the file is not read)                | workflow token |
-| 8   | The head has not moved since the event, and auto-merge is allowed or the base has a merge queue      | App token      |
-| 9   | The semver update type is at or below the custom property's level                                    | workflow token |
+| 6   | The custom property is not `disabled` (takes back)                                                   | App token      |
+| 7   | A **repository** ruleset requires status checks on the base branch (inherited rulesets do not count) | workflow token |
+| 8   | A CODEOWNERS file exists on the base branch (only its presence, the file is not read)                | workflow token |
+| 9   | The head has not moved since the event, and auto-merge is allowed or the base has a merge queue      | App token      |
+| 10  | The commits carry a semver update type (takes back)                                                  | workflow token |
+| 11  | The semver update type is at or below the custom property's level (takes back)                       | workflow token |
 
-Then, as the App, it approves the pull request (once; it does not stack approvals) and:
+On a `disabled` repository, checks 4 and 5 still run, but a skip there names `disabled` as
+the reason and gives no warning.
+
+Then, as the App, it approves the pull request, unless it already approved the current head,
+and:
 
 - with a merge queue on the base, enables auto-merge with no method, so the queue takes it;
 - when the pull request can merge now (`CLEAN`, `HAS_HOOKS`, `UNSTABLE`), merges it, because
   the API refuses auto-merge on such a pull request;
 - otherwise enables auto-merge with the first allowed method: squash, merge, rebase.
 
-The merge and auto-merge are pinned to the commit the run checked. A repository that allows
-no merge method gets the approval, then a skip.
+The merge and auto-merge are pinned to the commit the run checked: a commit that lands after
+the approval means a skip, or, after the last read, a refused call and `failed-open`. A
+repository that allows no merge method gets the approval, then a skip.
 
 This is what `gh pr merge --auto` does. Nothing is checked out: every read is an API call.
+
+### Taking back an auto-merge
+
+Dependabot can rebuild a pull request in place, so a patch update this App set to auto-merge
+can become a major one. On the checks marked "takes back", when the head has not moved, the
+action turns off an auto-merge that this App enabled and takes the pull request out of a merge
+queue that this App put it in. It names what it took back in the skip reason. It leaves an
+auto-merge or a queue entry that a person set up alone. Its earlier approval stays.
 
 ### `dependabot-auto-merge-semver`
 

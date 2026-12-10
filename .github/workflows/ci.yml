@@ -80,9 +80,11 @@ jobs:
   # Runs this build against this pull request. Its author is never
   # dependabot[bot] on a same-repository pull request from a person, so the
   # expected result is a skip with that reason, which exercises the bundle,
-  # the input handling and the outputs. A Dependabot pull request here gets no
-  # Actions secrets on the pull_request event, so it skips on the credentials
-  # instead. Both are success; anything else fails the job.
+  # the input handling and the outputs. The App inputs below are empty, so a
+  # Dependabot pull request here reads the custom property and skips on the
+  # credentials instead, as long as this repository leaves
+  # dependabot-auto-merge-semver unset or a semver level. Both are success;
+  # anything else fails the job.
   smoke:
     name: Smoke test on this pull request
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
