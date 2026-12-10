@@ -47,8 +47,9 @@ pre-commit:
 # index until the commit ends. So the build job puts the new dist/ in the
 # commit, but the real index keeps the old dist/. A later commit then puts the
 # old dist/ back. After each commit, this job sets dist/ in the real index to
-# HEAD. It does this only when the working tree dist/ is the same as HEAD.
+# HEAD. It does this only when the working tree dist/ is the same as HEAD and
+# the index dist/ is not.
 post-commit:
   jobs:
     - name: dist-index
-      run: git diff --quiet HEAD -- dist && git reset -q -- dist || true
+      run: git diff --quiet HEAD -- dist && ! git diff --cached --quiet HEAD -- dist && git reset -q -- dist || true
