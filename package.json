@@ -26,10 +26,10 @@
     "@octokit/request-error": "7.1.2",
     "@types/node": "^24.19.4",
     "@vercel/ncc": "0.45.0",
-    "@vitest/coverage-v8": "4.1.11",
+    "@vitest/coverage-v8": "4.1.12",
     "lefthook": "2.1.14",
     "typescript": "7.0.2",
-    "vitest": "4.1.11"
+    "vitest": "4.1.12"
   },
   "packageManager": "pnpm@12.27.0",
   "engines": {
