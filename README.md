@@ -99,8 +99,8 @@ jobs:
       - uses: bje-actions/dependabot-auto-merge-ruleset@v1
         continue-on-error: true
         with:
-          app-client-id: ${{ secrets.GH_APP_CLIENT_ID }}
-          app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          app-client-id: ${{ secrets.BJE_MERGE_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.BJE_MERGE_APP_PK }}
 ```
 
 Use `pull_request`. GitHub blocks `pull_request_target` in public repositories by default. On

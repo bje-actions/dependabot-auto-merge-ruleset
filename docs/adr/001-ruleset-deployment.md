@@ -32,8 +32,8 @@ orgs in other enterprises and for orgs outside an enterprise.
   - Auto-merge or a merge queue.
 - **The App is an input, not a fixed secret name.** `app-client-id` and `app-private-key` are
   required inputs. Because of this, each caller names them. But an empty value (an org without
-  the secret) causes a skip. In bje, the workflow reads `GH_APP_CLIENT_ID` and
-  `GH_APP_PRIVATE_KEY`. Other enterprises call the action with their own names.
+  the secret) causes a skip. In bje, the workflow reads `BJE_MERGE_APP_CLIENT_ID` and
+  `BJE_MERGE_APP_PK`. Other enterprises call the action with their own names.
 - **The workflow runs on `pull_request`, not `pull_request_target`.** Since 2026-12-02, GitHub
   blocks `pull_request_target` in public repositories by default. The run then ends in
   `startup_failure`, and an `active` ruleset can block the pull request on it. On
