@@ -4,7 +4,7 @@
   "private": true,
   "description": "Ruleset-required GitHub Action that approves Dependabot pull requests and enables auto-merge, and never blocks a pull request",
   "license": "MIT",
-  "packageManager": "pnpm@10.34.5",
+  "packageManager": "pnpm@12.27.0",
   "engines": {
     "node": ">=24"
   },
@@ -15,11 +15,6 @@
     "format": "biome format --write .",
     "test": "vitest run --coverage",
     "prepare": "lefthook install"
-  },
-  "pnpm": {
-    "ignoredBuiltDependencies": [
-      "lefthook"
-    ]
   },
   "dependencies": {
     "@actions/core": "3.0.1",

@@ -19,6 +19,13 @@ updates:
     rebase-strategy: auto
     commit-message:
       prefix: "fix(deps):"
+    cooldown:
+      # Wait this long after a release before opening an update PR (supply-chain
+      # hardening + fewer churny PRs). Keep default-days at or above the pnpm
+      # minimumReleaseAge in pnpm-workspace.yaml (7200 min = 5 days) so every
+      # version Dependabot proposes is already old enough for pnpm to install;
+      # dropping below 5 days can break frozen-lockfile installs in CI.
+      default-days: 7
     ignore:
       # The action runs on the node24 runtime; keep the types on the same major.
       - dependency-name: "@types/node"

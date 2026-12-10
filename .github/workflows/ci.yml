@@ -41,7 +41,15 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      # The global virtual store is generally not useful in CI:
+      # https://pnpm.io/global-virtual-store. Written to GITHUB_ENV before the
+      # install so the install and every later step in the job see it.
+      - run: echo "PNPM_CONFIG_VIRTUAL_STORE_TYPE=project" >> "$GITHUB_ENV"
+
       - run: pnpm install --frozen-lockfile
+
+      # Logs the effective value so a regression is visible: prints "project".
+      - run: pnpm config get virtualStoreType
 
       - run: pnpm typecheck
 
