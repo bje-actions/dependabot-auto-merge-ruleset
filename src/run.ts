@@ -69,7 +69,10 @@ export async function run(
       return skip(log, `${event.name} is not a pull request event`);
     }
     if (pr.author !== DEPENDABOT) {
-      return skip(log, `the pull request author is ${pr.author}, not ${DEPENDABOT}`);
+      return skip(
+        log,
+        `the pull request author is ${pr.author}, not ${DEPENDABOT}`,
+      );
     }
     if (pr.state !== 'open') return skip(log, 'the pull request is not open');
     if (pr.draft) return skip(log, 'the pull request is a draft');
@@ -77,9 +80,13 @@ export async function run(
     const threshold = thresholdOf(await deps.reader.customProperty(PROPERTY));
     if (typeof threshold === 'object') {
       log.warning(`${PROPERTY} has an unknown value '${threshold.unknown}'.`);
-      return skip(log, `${PROPERTY} is '${threshold.unknown}', which is not a known value`);
+      return skip(
+        log,
+        `${PROPERTY} is '${threshold.unknown}', which is not a known value`,
+      );
     }
-    if (threshold === 'disabled') return skip(log, `${PROPERTY} is disabled on this repository`);
+    if (threshold === 'disabled')
+      return skip(log, `${PROPERTY} is disabled on this repository`);
 
     if (credentials.clientId === '' || credentials.privateKey === '') {
       return skip(
@@ -91,12 +98,18 @@ export async function run(
       writer = await deps.connect(credentials);
     } catch (error) {
       log.warning(`Could not get a token for the App: ${messageOf(error)}`);
-      return skip(log, 'could not get an App installation token for this repository');
+      return skip(
+        log,
+        'could not get an App installation token for this repository',
+      );
     }
 
     const rules = await deps.reader.branchRules(pr.baseRef);
     if (!hasRepoStatusChecks(rules)) {
-      return skip(log, `${pr.baseRef} has no repository ruleset that requires status checks`);
+      return skip(
+        log,
+        `${pr.baseRef} has no repository ruleset that requires status checks`,
+      );
     }
     if (!(await deps.reader.hasCodeowners(pr.baseRef))) {
       return skip(log, `${pr.baseRef} has no CODEOWNERS file`);
@@ -104,7 +117,10 @@ export async function run(
 
     const before = await writer.state(pr.number);
     if (before.headSha !== pr.headSha) {
-      return skip(log, 'the pull request has a newer commit; the run for that commit handles it');
+      return skip(
+        log,
+        'the pull request has a newer commit; the run for that commit handles it',
+      );
     }
     const mergeQueue = hasMergeQueue(rules) || before.mergeQueueEnabled;
     if (!mergeQueue && !before.autoMergeAllowed) {
@@ -112,9 +128,13 @@ export async function run(
     }
 
     const update = updateTypeOf(await deps.reader.commitMessages(pr.number));
-    if (update === null) return skip(log, 'the commits carry no semver update type');
+    if (update === null)
+      return skip(log, 'the commits carry no semver update type');
     if (!isWithin(update, threshold)) {
-      return skip(log, `a ${update} update is above the ${PROPERTY} threshold of ${threshold}`);
+      return skip(
+        log,
+        `a ${update} update is above the ${PROPERTY} threshold of ${threshold}`,
+      );
     }
 
     let after = before;
@@ -127,13 +147,21 @@ export async function run(
     const plan = mergePlanOf(after.merge, mergeQueue);
     switch (plan.kind) {
       case 'already-enabled':
-        return done(log, 'already-enabled', 'auto-merge or the merge queue already has it');
+        return done(
+          log,
+          'already-enabled',
+          'auto-merge or the merge queue already has it',
+        );
       case 'enqueue':
         await writer.enableAutoMerge(after.id, null, pr.headSha);
         return done(log, 'enqueued', `a ${update} update, queued to merge`);
       case 'merge':
         await writer.merge(after.id, plan.method, pr.headSha);
-        return done(log, 'merged', `a ${update} update, merged (${plan.method.toLowerCase()})`);
+        return done(
+          log,
+          'merged',
+          `a ${update} update, merged (${plan.method.toLowerCase()})`,
+        );
       case 'auto':
         await writer.enableAutoMerge(after.id, plan.method, pr.headSha);
         return done(

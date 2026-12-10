@@ -15,7 +15,10 @@ export type Threshold = 'disabled' | UpdateType;
 export function thresholdOf(value: unknown): Threshold | { unknown: string } {
   if (value === null || value === undefined || value === '') return 'major';
   if (typeof value !== 'string') return { unknown: JSON.stringify(value) };
-  if (value === 'disabled' || (UPDATE_TYPES as readonly string[]).includes(value)) {
+  if (
+    value === 'disabled' ||
+    (UPDATE_TYPES as readonly string[]).includes(value)
+  ) {
     return value as Threshold;
   }
   return { unknown: value };
@@ -38,7 +41,9 @@ export interface BranchRule {
  */
 export function hasRepoStatusChecks(rules: readonly BranchRule[]): boolean {
   return rules.some(
-    (rule) => rule.type === 'required_status_checks' && rule.sourceType === 'Repository',
+    (rule) =>
+      rule.type === 'required_status_checks' &&
+      rule.sourceType === 'Repository',
   );
 }
 
@@ -83,11 +88,13 @@ export type MergePlan =
  * refuses auto-merge on one in a clean state; anything else gets auto-merge.
  */
 export function mergePlanOf(state: MergeState, mergeQueue: boolean): MergePlan {
-  if (state.isInMergeQueue || state.autoMergeEnabled) return { kind: 'already-enabled' };
+  if (state.isInMergeQueue || state.autoMergeEnabled)
+    return { kind: 'already-enabled' };
   if (mergeQueue) return { kind: 'enqueue' };
   const method = methodOf(state.settings);
   if (method === null) return { kind: 'no-method' };
-  if (IMMEDIATELY_MERGEABLE.has(state.mergeStateStatus)) return { kind: 'merge', method };
+  if (IMMEDIATELY_MERGEABLE.has(state.mergeStateStatus))
+    return { kind: 'merge', method };
   return { kind: 'auto', method };
 }
 

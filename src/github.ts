@@ -63,7 +63,11 @@ export interface Writer {
     method: MergeMethod | null,
     headSha: string,
   ): Promise<void>;
-  merge(pullRequestId: string, method: MergeMethod, headSha: string): Promise<void>;
+  merge(
+    pullRequestId: string,
+    method: MergeMethod,
+    headSha: string,
+  ): Promise<void>;
   /** Best effort: the token expires within the hour regardless. */
   revoke(): Promise<void>;
 }
@@ -114,30 +118,41 @@ export function createReader(token: string, repo: Repo): Reader {
   return {
     customProperty: (name) =>
       describe('reading the repository custom properties', async () => {
-        const { data } = await lazy().request('GET /repos/{owner}/{repo}/properties/values', {
-          ...repo,
-        });
+        const { data } = await lazy().request(
+          'GET /repos/{owner}/{repo}/properties/values',
+          {
+            ...repo,
+          },
+        );
         const found = data.find((entry) => entry.property_name === name);
         return found === undefined ? null : found.value;
       }),
 
     branchRules: (branch) =>
       describe(`reading the rules on ${branch}`, async () => {
-        const rules = await lazy().paginate('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
-          ...repo,
-          branch,
-          per_page: 100,
-        });
+        const rules = await lazy().paginate(
+          'GET /repos/{owner}/{repo}/rules/branches/{branch}',
+          {
+            ...repo,
+            branch,
+            per_page: 100,
+          },
+        );
         return rules.map((rule) => ({
           type: rule.type,
-          sourceType: (rule as { ruleset_source_type?: string }).ruleset_source_type ?? '',
+          sourceType:
+            (rule as { ruleset_source_type?: string }).ruleset_source_type ??
+            '',
         }));
       }),
 
     hasCodeowners: (ref) =>
       describe('looking for a CODEOWNERS file', async () => {
         try {
-          await lazy().request('GET /repos/{owner}/{repo}/codeowners/errors', { ...repo, ref });
+          await lazy().request('GET /repos/{owner}/{repo}/codeowners/errors', {
+            ...repo,
+            ref,
+          });
           return true;
         } catch (error) {
           // 404 is the answer for "no CODEOWNERS file", not a failure.
@@ -191,7 +206,9 @@ interface StateResponse {
       isInMergeQueue: boolean;
       isMergeQueueEnabled: boolean;
       autoMergeRequest: { enabledAt: string | null } | null;
-      latestReviews: { nodes: { state: string; author: { login: string } | null }[] };
+      latestReviews: {
+        nodes: { state: string; author: { login: string } | null }[];
+      };
     };
   };
 }
@@ -204,9 +221,13 @@ export function connector(repo: Repo): Connect {
   return async ({ clientId, privateKey }) => {
     const auth = createAppAuth({ appId: clientId, privateKey, request });
     const jwt = (await auth({ type: 'app' })).token;
-    const asApp = request.defaults({ headers: { authorization: `bearer ${jwt}` } });
+    const asApp = request.defaults({
+      headers: { authorization: `bearer ${jwt}` },
+    });
     const app = await asApp('GET /app');
-    const installation = await asApp('GET /repos/{owner}/{repo}/installation', { ...repo });
+    const installation = await asApp('GET /repos/{owner}/{repo}/installation', {
+      ...repo,
+    });
     const { token } = await auth({
       type: 'installation',
       installationId: installation.data.id,
@@ -223,13 +244,18 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
 
     state: (number) =>
       describe('reading the pull request state', async () => {
-        const data = await octokit.graphql<StateResponse>(STATE_QUERY, { ...repo, number });
+        const data = await octokit.graphql<StateResponse>(STATE_QUERY, {
+          ...repo,
+          number,
+        });
         const { pullRequest: pr, ...settings } = data.repository;
         return {
           id: pr.id,
           headSha: pr.headRefOid,
           approvers: pr.latestReviews.nodes
-            .filter((review) => review.state === 'APPROVED' && review.author !== null)
+            .filter(
+              (review) => review.state === 'APPROVED' && review.author !== null,
+            )
             .map((review) => review.author?.login ?? ''),
           autoMergeAllowed: settings.autoMergeAllowed,
           mergeQueueEnabled: pr.isMergeQueueEnabled,

@@ -24,9 +24,11 @@ describe('updateTypeOf', () => {
   });
 
   it('reads a message with CRLF line endings', () => {
-    expect(updateTypeOf([message('version-update:semver-minor').replaceAll('\n', '\r\n')])).toBe(
-      'minor',
-    );
+    expect(
+      updateTypeOf([
+        message('version-update:semver-minor').replaceAll('\n', '\r\n'),
+      ]),
+    ).toBe('minor');
   });
 
   it('uses the first commit that carries a block', () => {
@@ -45,7 +47,9 @@ describe('updateTypeOf', () => {
   });
 
   it('is null when any dependency has no semver update type', () => {
-    expect(updateTypeOf([message('version-update:semver-patch', 'null')])).toBeNull();
+    expect(
+      updateTypeOf([message('version-update:semver-patch', 'null')]),
+    ).toBeNull();
     const missing = message('version-update:semver-patch').replace(
       '  update-type: version-update:semver-patch\n',
       '',
@@ -55,10 +59,14 @@ describe('updateTypeOf', () => {
 
   it('is null when the block lists no dependencies', () => {
     expect(updateTypeOf(['---\nupdated-dependencies:\n...\n'])).toBeNull();
-    expect(updateTypeOf(['---\nupdated-dependencies:\n- null\n...\n'])).toBeNull();
+    expect(
+      updateTypeOf(['---\nupdated-dependencies:\n- null\n...\n']),
+    ).toBeNull();
   });
 
   it('is null when the block is not valid YAML', () => {
-    expect(updateTypeOf(['---\nupdated-dependencies:\n- a: [\n...\n'])).toBeNull();
+    expect(
+      updateTypeOf(['---\nupdated-dependencies:\n- a: [\n...\n']),
+    ).toBeNull();
   });
 });

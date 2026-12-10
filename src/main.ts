@@ -69,7 +69,9 @@ async function report(result: Result): Promise<void> {
 const timeout = deadline();
 Promise.race([main(), timeout.promise])
   .catch((error: unknown): Result => {
-    core.warning(`Failed open, the pull request is not blocked: ${messageOf(error)}`);
+    core.warning(
+      `Failed open, the pull request is not blocked: ${messageOf(error)}`,
+    );
     return { outcome: 'failed-open', reason: messageOf(error) };
   })
   .then(async (result) => {

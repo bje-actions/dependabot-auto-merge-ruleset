@@ -40,11 +40,15 @@ function highestOf(block: string): UpdateType | null {
   } catch {
     return null;
   }
-  const dependencies = (parsed as { 'updated-dependencies'?: unknown })['updated-dependencies'];
+  const dependencies = (parsed as { 'updated-dependencies'?: unknown })[
+    'updated-dependencies'
+  ];
   if (!Array.isArray(dependencies) || dependencies.length === 0) return null;
   let highest = -1;
   for (const dependency of dependencies) {
-    const raw = (dependency as { 'update-type'?: unknown } | null)?.['update-type'];
+    const raw = (dependency as { 'update-type'?: unknown } | null)?.[
+      'update-type'
+    ];
     const level = typeof raw === 'string' ? SEMVER.exec(raw)?.[1] : undefined;
     if (level === undefined) return null;
     highest = Math.max(highest, UPDATE_TYPES.indexOf(level as UpdateType));

@@ -45,7 +45,9 @@ describe('isWithin', () => {
 describe('branch rules', () => {
   it('counts required status checks only from a repository ruleset', () => {
     expect(
-      hasRepoStatusChecks([{ type: 'required_status_checks', sourceType: 'Repository' }]),
+      hasRepoStatusChecks([
+        { type: 'required_status_checks', sourceType: 'Repository' },
+      ]),
     ).toBe(true);
     expect(
       hasRepoStatusChecks([
@@ -57,16 +59,26 @@ describe('branch rules', () => {
   });
 
   it('finds a merge queue from any level', () => {
-    expect(hasMergeQueue([{ type: 'merge_queue', sourceType: 'Organization' }])).toBe(true);
-    expect(hasMergeQueue([{ type: 'deletion', sourceType: 'Repository' }])).toBe(false);
+    expect(
+      hasMergeQueue([{ type: 'merge_queue', sourceType: 'Organization' }]),
+    ).toBe(true);
+    expect(
+      hasMergeQueue([{ type: 'deletion', sourceType: 'Repository' }]),
+    ).toBe(false);
   });
 });
 
 describe('methodOf', () => {
   it('prefers squash, then merge, then rebase', () => {
-    expect(methodOf({ squash: true, merge: true, rebase: true })).toBe('SQUASH');
-    expect(methodOf({ squash: false, merge: true, rebase: true })).toBe('MERGE');
-    expect(methodOf({ squash: false, merge: false, rebase: true })).toBe('REBASE');
+    expect(methodOf({ squash: true, merge: true, rebase: true })).toBe(
+      'SQUASH',
+    );
+    expect(methodOf({ squash: false, merge: true, rebase: true })).toBe(
+      'MERGE',
+    );
+    expect(methodOf({ squash: false, merge: false, rebase: true })).toBe(
+      'REBASE',
+    );
     expect(methodOf({ squash: false, merge: false, rebase: false })).toBeNull();
   });
 });
@@ -90,26 +102,37 @@ describe('mergePlanOf', () => {
   });
 
   it('enqueues with a merge queue, whatever the merge state', () => {
-    expect(mergePlanOf(state({ mergeStateStatus: 'CLEAN' }), true)).toEqual({ kind: 'enqueue' });
-  });
-
-  it.each(['CLEAN', 'HAS_HOOKS', 'UNSTABLE'])('merges directly when %s', (status) => {
-    expect(mergePlanOf(state({ mergeStateStatus: status }), false)).toEqual({
-      kind: 'merge',
-      method: 'SQUASH',
+    expect(mergePlanOf(state({ mergeStateStatus: 'CLEAN' }), true)).toEqual({
+      kind: 'enqueue',
     });
   });
 
-  it.each(['BLOCKED', 'BEHIND', 'UNKNOWN'])('enables auto-merge when %s', (status) => {
-    expect(mergePlanOf(state({ mergeStateStatus: status }), false)).toEqual({
-      kind: 'auto',
-      method: 'SQUASH',
-    });
-  });
+  it.each(['CLEAN', 'HAS_HOOKS', 'UNSTABLE'])(
+    'merges directly when %s',
+    (status) => {
+      expect(mergePlanOf(state({ mergeStateStatus: status }), false)).toEqual({
+        kind: 'merge',
+        method: 'SQUASH',
+      });
+    },
+  );
+
+  it.each(['BLOCKED', 'BEHIND', 'UNKNOWN'])(
+    'enables auto-merge when %s',
+    (status) => {
+      expect(mergePlanOf(state({ mergeStateStatus: status }), false)).toEqual({
+        kind: 'auto',
+        method: 'SQUASH',
+      });
+    },
+  );
 
   it('reports a repository with no merge method allowed', () => {
     expect(
-      mergePlanOf(state({ settings: { squash: false, merge: false, rebase: false } }), false),
+      mergePlanOf(
+        state({ settings: { squash: false, merge: false, rebase: false } }),
+        false,
+      ),
     ).toEqual({ kind: 'no-method' });
   });
 });

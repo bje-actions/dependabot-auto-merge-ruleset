@@ -50606,12 +50606,16 @@ function createReader(token, repo) {
             });
             return rules.map((rule) => ({
                 type: rule.type,
-                sourceType: rule.ruleset_source_type ?? '',
+                sourceType: rule.ruleset_source_type ??
+                    '',
             }));
         }),
         hasCodeowners: (ref) => describe('looking for a CODEOWNERS file', async () => {
             try {
-                await lazy().request('GET /repos/{owner}/{repo}/codeowners/errors', { ...repo, ref });
+                await lazy().request('GET /repos/{owner}/{repo}/codeowners/errors', {
+                    ...repo,
+                    ref,
+                });
                 return true;
             }
             catch (error) {
@@ -50658,9 +50662,13 @@ function connector(repo) {
     return async ({ clientId, privateKey }) => {
         const auth = createAppAuth({ appId: clientId, privateKey, request: dist_bundle_request });
         const jwt = (await auth({ type: 'app' })).token;
-        const asApp = dist_bundle_request.defaults({ headers: { authorization: `bearer ${jwt}` } });
+        const asApp = dist_bundle_request.defaults({
+            headers: { authorization: `bearer ${jwt}` },
+        });
         const app = await asApp('GET /app');
-        const installation = await asApp('GET /repos/{owner}/{repo}/installation', { ...repo });
+        const installation = await asApp('GET /repos/{owner}/{repo}/installation', {
+            ...repo,
+        });
         const { token } = await auth({
             type: 'installation',
             installationId: installation.data.id,
@@ -50674,7 +50682,10 @@ function createWriter(token, repo, slug) {
     return {
         slug,
         state: (number) => describe('reading the pull request state', async () => {
-            const data = await octokit.graphql(STATE_QUERY, { ...repo, number });
+            const data = await octokit.graphql(STATE_QUERY, {
+                ...repo,
+                number,
+            });
             const { pullRequest: pr, ...settings } = data.repository;
             return {
                 id: pr.id,
@@ -50822,7 +50833,8 @@ function thresholdOf(value) {
         return 'major';
     if (typeof value !== 'string')
         return { unknown: JSON.stringify(value) };
-    if (value === 'disabled' || UPDATE_TYPES.includes(value)) {
+    if (value === 'disabled' ||
+        UPDATE_TYPES.includes(value)) {
         return value;
     }
     return { unknown: value };
@@ -50836,7 +50848,8 @@ function isWithin(update, threshold) {
  * an approval and auto-merge would merge an untested update (ADR 001).
  */
 function hasRepoStatusChecks(rules) {
-    return rules.some((rule) => rule.type === 'required_status_checks' && rule.sourceType === 'Repository');
+    return rules.some((rule) => rule.type === 'required_status_checks' &&
+        rule.sourceType === 'Repository');
 }
 function hasMergeQueue(rules) {
     return rules.some((rule) => rule.type === 'merge_queue');

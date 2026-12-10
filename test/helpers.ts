@@ -28,11 +28,17 @@ export function pullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
   };
 }
 
-export function event(overrides: Partial<PullRequest> = {}, name = 'pull_request_target'): Event {
+export function event(
+  overrides: Partial<PullRequest> = {},
+  name = 'pull_request_target',
+): Event {
   return { name, pullRequest: pullRequest(overrides) };
 }
 
-export const CREDENTIALS = { clientId: 'Iv1.abc', privateKey: '-----BEGIN KEY-----' };
+export const CREDENTIALS = {
+  clientId: 'Iv1.abc',
+  privateKey: '-----BEGIN KEY-----',
+};
 
 export const STATUS_CHECKS: BranchRule = {
   type: 'required_status_checks',
@@ -117,7 +123,8 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
     customProperty: () => read(world.property ?? null),
     branchRules: () => read(world.rules ?? [STATUS_CHECKS]),
     hasCodeowners: () => read(world.codeowners ?? true),
-    commitMessages: () => read(world.messages ?? [message('version-update:semver-patch')]),
+    commitMessages: () =>
+      read(world.messages ?? [message('version-update:semver-patch')]),
   };
   const writer: Writer = {
     slug: SLUG,
@@ -157,7 +164,10 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
   return { reader, connect, pr };
 }
 
-export function recordingLog(): Log & { notices: string[]; warnings: string[] } {
+export function recordingLog(): Log & {
+  notices: string[];
+  warnings: string[];
+} {
   const notices: string[] = [];
   const warnings: string[] = [];
   return {

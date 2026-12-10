@@ -12,7 +12,11 @@ import {
   type World,
 } from './helpers';
 
-async function runWith(world: World = {}, ev = event(), credentials = CREDENTIALS) {
+async function runWith(
+  world: World = {},
+  ev = event(),
+  credentials = CREDENTIALS,
+) {
   const github = fakeGitHub(world);
   const log = recordingLog();
   const result = await run(ev, credentials, github, log);
@@ -26,7 +30,11 @@ describe('run: the gates, each skip with a notice and no write', () => {
       { name: 'merge_group', pullRequest: undefined },
       'merge_group is not a pull request event',
     ],
-    ['a push event', { name: 'push', pullRequest: undefined }, 'push is not a pull request event'],
+    [
+      'a push event',
+      { name: 'push', pullRequest: undefined },
+      'push is not a pull request event',
+    ],
     [
       'a pull request event with no pull request',
       { name: 'pull_request', pullRequest: undefined },
@@ -42,7 +50,11 @@ describe('run: the gates, each skip with a notice and no write', () => {
       event({ author: 'octocat' }),
       'the pull request author is octocat, not dependabot[bot]',
     ],
-    ['a closed pull request', event({ state: 'closed' }), 'the pull request is not open'],
+    [
+      'a closed pull request',
+      event({ state: 'closed' }),
+      'the pull request is not open',
+    ],
     ['a draft', event({ draft: true }), 'the pull request is a draft'],
   ])('%s', async (_name, ev, reason) => {
     const { result, pr, log } = await runWith({}, ev);
@@ -72,9 +84,12 @@ describe('run: the gates, each skip with a notice and no write', () => {
     const { result, pr, log } = await runWith({ property: 'all' });
     expect(result).toEqual({
       outcome: 'skipped',
-      reason: "dependabot-auto-merge-semver is 'all', which is not a known value",
+      reason:
+        "dependabot-auto-merge-semver is 'all', which is not a known value",
     });
-    expect(log.warnings).toEqual(["dependabot-auto-merge-semver has an unknown value 'all'."]);
+    expect(log.warnings).toEqual([
+      "dependabot-auto-merge-semver has an unknown value 'all'.",
+    ]);
     expect(pr.approvedBy).toEqual([]);
     expect(pr.revoked).toBe(false);
   });
@@ -86,18 +101,23 @@ describe('run: the gates, each skip with a notice and no write', () => {
     const { result, pr } = await runWith({}, event(), credentials);
     expect(result).toEqual({
       outcome: 'skipped',
-      reason: 'no App credentials are configured (app-client-id or app-private-key is empty)',
+      reason:
+        'no App credentials are configured (app-client-id or app-private-key is empty)',
     });
     expect(pr.approvedBy).toEqual([]);
   });
 
   it('no installation token, for example the App is not installed, with a warning', async () => {
-    const { result, pr, log } = await runWith({ connectError: new Error('Not Found') });
+    const { result, pr, log } = await runWith({
+      connectError: new Error('Not Found'),
+    });
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'could not get an App installation token for this repository',
     });
-    expect(log.warnings).toEqual(['Could not get a token for the App: Not Found']);
+    expect(log.warnings).toEqual([
+      'Could not get a token for the App: Not Found',
+    ]);
     expect(pr.approvedBy).toEqual([]);
   });
 
@@ -115,7 +135,10 @@ describe('run: the gates, each skip with a notice and no write', () => {
 
   it('no CODEOWNERS file', async () => {
     const { result, pr } = await runWith({ codeowners: false });
-    expect(result).toEqual({ outcome: 'skipped', reason: 'main has no CODEOWNERS file' });
+    expect(result).toEqual({
+      outcome: 'skipped',
+      reason: 'main has no CODEOWNERS file',
+    });
     expect(pr.approvedBy).toEqual([]);
     // After the App connects, and its token is still revoked.
     expect(pr.revoked).toBe(true);
@@ -125,13 +148,16 @@ describe('run: the gates, each skip with a notice and no write', () => {
     const { result, pr } = await runWith({ state: { headSha: 'def456' } });
     expect(result).toEqual({
       outcome: 'skipped',
-      reason: 'the pull request has a newer commit; the run for that commit handles it',
+      reason:
+        'the pull request has a newer commit; the run for that commit handles it',
     });
     expect(pr.approvedBy).toEqual([]);
   });
 
   it('neither auto-merge nor a merge queue', async () => {
-    const { result, pr } = await runWith({ state: { autoMergeAllowed: false } });
+    const { result, pr } = await runWith({
+      state: { autoMergeAllowed: false },
+    });
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'neither auto-merge nor a merge queue is enabled',
@@ -156,7 +182,10 @@ describe('run: the gates, each skip with a notice and no write', () => {
     ['patch', 'version-update:semver-patch', 'auto-merge-enabled'],
     ['patch', 'version-update:semver-minor', 'skipped'],
   ])('threshold %s with %s is %s', async (property, type, outcome) => {
-    const { result, pr } = await runWith({ property, messages: [message(type)] });
+    const { result, pr } = await runWith({
+      property,
+      messages: [message(type)],
+    });
     expect(result.outcome).toBe(outcome);
     expect(pr.approvedBy).toEqual(outcome === 'skipped' ? [] : [SLUG]);
   });
@@ -183,12 +212,16 @@ describe('run: approves and merges', () => {
     expect(pr.approvedSha).toBe(HEAD);
     expect(pr.autoMerge).toBe('SQUASH');
     expect(pr.revoked).toBe(true);
-    expect(log.notices).toEqual(['a patch update, set to auto-merge (squash).']);
+    expect(log.notices).toEqual([
+      'a patch update, set to auto-merge (squash).',
+    ]);
   });
 
   it('uses the first allowed method', async () => {
     const { pr } = await runWith({
-      state: { merge: { settings: { squash: false, merge: false, rebase: true } } },
+      state: {
+        merge: { settings: { squash: false, merge: false, rebase: true } },
+      },
     });
     expect(pr.autoMerge).toBe('REBASE');
   });
@@ -206,10 +239,16 @@ describe('run: approves and merges', () => {
 
   it('joins the merge queue with no method, even without the auto-merge setting', async () => {
     const { result, pr } = await runWith({
-      rules: [STATUS_CHECKS, { type: 'merge_queue', sourceType: 'Organization' }],
+      rules: [
+        STATUS_CHECKS,
+        { type: 'merge_queue', sourceType: 'Organization' },
+      ],
       state: { autoMergeAllowed: false },
     });
-    expect(result).toEqual({ outcome: 'enqueued', reason: 'a patch update, queued to merge' });
+    expect(result).toEqual({
+      outcome: 'enqueued',
+      reason: 'a patch update, queued to merge',
+    });
     expect(pr.autoMerge).toBe('queue');
   });
 
@@ -224,7 +263,10 @@ describe('run: approves and merges', () => {
   it('merges directly when the approval leaves the pull request clean', async () => {
     const github = fakeGitHub({}, 'CLEAN');
     const result = await run(event(), CREDENTIALS, github, recordingLog());
-    expect(result).toEqual({ outcome: 'merged', reason: 'a patch update, merged (squash)' });
+    expect(result).toEqual({
+      outcome: 'merged',
+      reason: 'a patch update, merged (squash)',
+    });
     expect(github.pr.mergedWith).toBe('SQUASH');
     expect(github.pr.autoMerge).toBeNull();
   });
@@ -248,16 +290,23 @@ describe('run: approves and merges', () => {
   });
 
   it('still approves when auto-merge is already on', async () => {
-    const { result, pr } = await runWith({ state: { merge: { autoMergeEnabled: true } } });
+    const { result, pr } = await runWith({
+      state: { merge: { autoMergeEnabled: true } },
+    });
     expect(result.outcome).toBe('already-enabled');
     expect(pr.approvedBy).toEqual([SLUG]);
   });
 
   it('approves, then skips when the repository allows no merge method', async () => {
     const { result, pr } = await runWith({
-      state: { merge: { settings: { squash: false, merge: false, rebase: false } } },
+      state: {
+        merge: { settings: { squash: false, merge: false, rebase: false } },
+      },
     });
-    expect(result).toEqual({ outcome: 'skipped', reason: 'the repository allows no merge method' });
+    expect(result).toEqual({
+      outcome: 'skipped',
+      reason: 'the repository allows no merge method',
+    });
     expect(pr.approvedBy).toEqual([SLUG]);
     expect(pr.autoMerge).toBeNull();
   });
@@ -275,16 +324,26 @@ describe('run: approves and merges', () => {
 
 describe('run: never throws', () => {
   it('fails open on a read error, with a warning', async () => {
-    const { result, log } = await runWith({ readError: new Error('reading: Server Error') });
-    expect(result).toEqual({ outcome: 'failed-open', reason: 'reading: Server Error' });
+    const { result, log } = await runWith({
+      readError: new Error('reading: Server Error'),
+    });
+    expect(result).toEqual({
+      outcome: 'failed-open',
+      reason: 'reading: Server Error',
+    });
     expect(log.warnings).toEqual([
       'Failed open, the pull request is not blocked: reading: Server Error',
     ]);
   });
 
   it('fails open on a write error and still revokes the token', async () => {
-    const { result, pr } = await runWith({ writeError: 'approving: Forbidden' });
-    expect(result).toEqual({ outcome: 'failed-open', reason: 'approving: Forbidden' });
+    const { result, pr } = await runWith({
+      writeError: 'approving: Forbidden',
+    });
+    expect(result).toEqual({
+      outcome: 'failed-open',
+      reason: 'approving: Forbidden',
+    });
     expect(pr.revoked).toBe(true);
   });
 });
