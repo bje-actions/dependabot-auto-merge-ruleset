@@ -1,18 +1,44 @@
 # Staged-only, fast gates. CI is the enforcement boundary; never bypass with
 # --no-verify.
+#
+# Every pnpm command clears GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE first,
+# except biome, which keeps GIT_INDEX_FILE. pnpm can run `git init` in a temp
+# dir, and the GIT_DIR git exports from a worktree hook then makes it write
+# `core.bare = true` into the shared .git/config. Tools find the repo from the
+# working directory without them.
+#
+# biome reads the staged set itself (`--staged`), so the `files.includes`
+# exclusions in biome.json apply and the glob only decides whether the job
+# runs. It keeps GIT_INDEX_FILE because `git commit -a` and `git commit <paths>`
+# stage into a temporary index that only this variable points at: without it
+# biome checks 0 files and the commit goes through unformatted.
+#
+# biome and sort-package-json both rewrite package.json and stage the result,
+# so they run one after the other inside a group. The whole hook is piped so
+# the dist build runs after the fixers have staged their changes.
 pre-commit:
-  commands:
-    biome:
-      glob: '*.{json,mts,ts}'
-      run: pnpm exec biome check --staged --error-on-warnings --no-errors-on-unmatched
-    types:
-      glob: '{*.ts,tsconfig*.json}'
-      run: pnpm typecheck
-    vitest-related:
-      glob: 'src/*.ts'
-      run: pnpm exec vitest related --run --coverage.enabled=false --passWithNoTests {staged_files}
+  piped: true
+  jobs:
+    - name: fix
+      group:
+        piped: true
+        jobs:
+          - name: biome
+            glob: "*.{json,mts,ts}"
+            run: env -u GIT_DIR -u GIT_WORK_TREE pnpm exec biome check --write --staged --error-on-warnings --no-errors-on-unmatched
+            stage_fixed: true
+          - name: sort-package-json
+            glob: "package.json"
+            run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE pnpm dlx sort-package-json
+            stage_fixed: true
+    - name: types
+      glob: "{*.ts,tsconfig*.json}"
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE pnpm typecheck
+    - name: vitest-related
+      glob: "src/*.ts"
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE pnpm exec vitest related --run --coverage.enabled=false --passWithNoTests {staged_files}
     # dist/ is the shipped artifact and CI refuses a dist that does not match
     # src, so rebuild and stage it whenever a source or dependency changes.
-    build:
-      glob: '{src/*.ts,package.json,pnpm-lock.yaml}'
-      run: pnpm build && git add dist
+    - name: build
+      glob: "{src/*.ts,package.json,pnpm-lock.yaml}"
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE pnpm build && git add dist
