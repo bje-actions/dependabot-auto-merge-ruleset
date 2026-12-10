@@ -51170,7 +51170,7 @@ async function report(result) {
     setOutput('reason', result.reason);
     try {
         await summary
-            .addHeading('Dependabot auto-merge', 3)
+            .addHeading('Dependabot auto-merge ruleset', 3)
             .addRaw(`<b>${result.outcome}</b>: ${result.reason}`, true)
             .write();
     }

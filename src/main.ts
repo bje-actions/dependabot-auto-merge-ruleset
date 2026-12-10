@@ -61,7 +61,7 @@ async function report(result: Result): Promise<void> {
   core.setOutput('reason', result.reason);
   try {
     await core.summary
-      .addHeading('Dependabot auto-merge', 3)
+      .addHeading('Dependabot auto-merge ruleset', 3)
       .addRaw(`<b>${result.outcome}</b>: ${result.reason}`, true)
       .write();
   } catch (error) {

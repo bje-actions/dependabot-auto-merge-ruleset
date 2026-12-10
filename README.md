@@ -17,7 +17,7 @@ before (refer to [Take back an auto-merge](#take-back-an-auto-merge)).
 
 | #   | Check                                                                                                     | Read with      |
 | --- | --------------------------------------------------------------------------------------------------------- | -------------- |
-| 1   | The event is `pull_request_target` or `pull_request`                                                      | the event      |
+| 1   | The event is `pull_request` or `pull_request_target`                                                      | the event      |
 | 2   | The author is `dependabot[bot]`, and the pull request is open and not a draft                             | the event      |
 | 3   | The `dependabot-auto-merge-semver` custom property is a known value                                       | workflow token |
 | 4   | `app-client-id` and `app-private-key` are not empty                                                       | inputs         |
@@ -83,7 +83,7 @@ For a workflow that a ruleset requires, refer to [`rulesets/`](rulesets/README.m
 For one repository:
 
 ```yaml
-name: Dependabot auto-merge
+name: Dependabot auto-merge ruleset
 
 on: pull_request
 
