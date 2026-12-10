@@ -1,0 +1,32 @@
+# Rulesets
+
+Both rulesets require `.github/workflows/pr-dependabot-auto-merge.yml` from this repository at
+`refs/heads/main` on the default branch of every repository they target.
+
+| File                                         | Scope                                         |
+| -------------------------------------------- | --------------------------------------------- |
+| `enterprise-dependabot-auto-merge-ruleset.json` | Every repository in every org of an enterprise |
+| `org-dependabot-auto-merge-ruleset.json`        | Every repository in one org                    |
+
+Both are `active`. `evaluate` exists only for enterprise rulesets, so an org outside an
+enterprise has to require the check, and the workflow is built for that: the action never
+fails, the step has `continue-on-error: true`, and the action gives up inside the job timeout.
+A pull request is never blocked by this check.
+
+`repository_id` is this repository's. A ruleset in another enterprise or org cannot require a
+workflow from a repository outside it; copy the workflow into a public repository there, keep
+`uses: bje-actions/dependabot-auto-merge-ruleset@v1`, and change `repository_id`.
+
+Created by hand with the API, not managed in Terraform:
+
+```bash
+gh api -X POST enterprises/bje/rulesets --input rulesets/enterprise-dependabot-auto-merge-ruleset.json
+gh api -X POST orgs/<org>/rulesets --input rulesets/org-dependabot-auto-merge-ruleset.json
+```
+
+The workflow reads the App from the `GH_APP_CLIENT_ID` and `GH_APP_PRIVATE_KEY` Actions
+secrets of the target repository's org. An org without them passes the check with a notice.
+
+A ruleset workflow ignores the file's own event filters, so the workflow runs on every pull
+request; on anything but a Dependabot pull request it skips in a few seconds on `ubuntu-slim`.
+A pull request that was open before the ruleset existed gets the check after its next push.

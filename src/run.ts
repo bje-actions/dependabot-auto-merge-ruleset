@@ -1,0 +1,164 @@
+// The gates, in order, and the approve-and-merge. The first gate that fails
+// ends the run with `skipped` and a notice that names it. This never throws:
+// a ruleset may require this check, and it must never block a pull request,
+// so any error becomes `failed-open` with a warning.
+import type { Connect, Credentials, Reader, Writer } from './github';
+import { messageOf } from './github';
+import { updateTypeOf } from './metadata';
+import {
+  DEPENDABOT,
+  hasMergeQueue,
+  hasRepoStatusChecks,
+  isWithin,
+  mergePlanOf,
+  PROPERTY,
+  thresholdOf,
+} from './policy';
+
+export interface PullRequest {
+  number: number;
+  author: string;
+  state: string;
+  draft: boolean;
+  baseRef: string;
+  headSha: string;
+}
+
+export interface Event {
+  name: string;
+  /** Absent when the event carries no pull request. */
+  pullRequest: PullRequest | undefined;
+}
+
+export interface Log {
+  notice(message: string): void;
+  warning(message: string): void;
+  info(message: string): void;
+}
+
+export type Outcome =
+  | 'merged'
+  | 'auto-merge-enabled'
+  | 'enqueued'
+  | 'already-enabled'
+  | 'skipped'
+  | 'failed-open';
+
+export interface Result {
+  outcome: Outcome;
+  reason: string;
+}
+
+export interface Deps {
+  reader: Reader;
+  connect: Connect;
+}
+
+const PR_EVENTS = new Set(['pull_request', 'pull_request_target']);
+
+export async function run(
+  event: Event,
+  credentials: Credentials,
+  deps: Deps,
+  log: Log,
+): Promise<Result> {
+  let writer: Writer | undefined;
+  try {
+    const pr = event.pullRequest;
+    if (!PR_EVENTS.has(event.name) || pr === undefined) {
+      return skip(log, `${event.name} is not a pull request event`);
+    }
+    if (pr.author !== DEPENDABOT) {
+      return skip(log, `the pull request author is ${pr.author}, not ${DEPENDABOT}`);
+    }
+    if (pr.state !== 'open') return skip(log, 'the pull request is not open');
+    if (pr.draft) return skip(log, 'the pull request is a draft');
+
+    const threshold = thresholdOf(await deps.reader.customProperty(PROPERTY));
+    if (typeof threshold === 'object') {
+      log.warning(`${PROPERTY} has an unknown value '${threshold.unknown}'.`);
+      return skip(log, `${PROPERTY} is '${threshold.unknown}', which is not a known value`);
+    }
+    if (threshold === 'disabled') return skip(log, `${PROPERTY} is disabled on this repository`);
+
+    if (credentials.clientId === '' || credentials.privateKey === '') {
+      return skip(
+        log,
+        'no App credentials are configured (app-client-id or app-private-key is empty)',
+      );
+    }
+    try {
+      writer = await deps.connect(credentials);
+    } catch (error) {
+      log.warning(`Could not get a token for the App: ${messageOf(error)}`);
+      return skip(log, 'could not get an App installation token for this repository');
+    }
+
+    const rules = await deps.reader.branchRules(pr.baseRef);
+    if (!hasRepoStatusChecks(rules)) {
+      return skip(log, `${pr.baseRef} has no repository ruleset that requires status checks`);
+    }
+    if (!(await deps.reader.hasCodeowners(pr.baseRef))) {
+      return skip(log, `${pr.baseRef} has no CODEOWNERS file`);
+    }
+
+    const before = await writer.state(pr.number);
+    if (before.headSha !== pr.headSha) {
+      return skip(log, 'the pull request has a newer commit; the run for that commit handles it');
+    }
+    const mergeQueue = hasMergeQueue(rules);
+    if (!mergeQueue && !before.autoMergeAllowed) {
+      return skip(log, 'neither auto-merge nor a merge queue is enabled');
+    }
+
+    const update = updateTypeOf(await deps.reader.commitMessages(pr.number));
+    if (update === null) return skip(log, 'the commits carry no semver update type');
+    if (!isWithin(update, threshold)) {
+      return skip(log, `a ${update} update is above the ${PROPERTY} threshold of ${threshold}`);
+    }
+
+    let after = before;
+    if (!before.approvers.includes(writer.slug)) {
+      await writer.approve(pr.number, pr.headSha);
+      log.info(`Approved as ${writer.slug}.`);
+      after = await writer.state(pr.number);
+    }
+
+    const plan = mergePlanOf(after.merge, mergeQueue);
+    switch (plan.kind) {
+      case 'already-enabled':
+        return done(log, 'already-enabled', 'auto-merge or the merge queue already has it');
+      case 'enqueue':
+        await writer.enableAutoMerge(after.id, null);
+        return done(log, 'enqueued', `a ${update} update, queued to merge`);
+      case 'merge':
+        await writer.merge(after.id, plan.method, pr.headSha);
+        return done(log, 'merged', `a ${update} update, merged (${plan.method.toLowerCase()})`);
+      case 'auto':
+        await writer.enableAutoMerge(after.id, plan.method);
+        return done(
+          log,
+          'auto-merge-enabled',
+          `a ${update} update, set to auto-merge (${plan.method.toLowerCase()})`,
+        );
+      default:
+        return skip(log, 'the repository allows no merge method');
+    }
+  } catch (error) {
+    const reason = messageOf(error);
+    log.warning(`Failed open, the pull request is not blocked: ${reason}`);
+    return { outcome: 'failed-open', reason };
+  } finally {
+    await writer?.revoke();
+  }
+}
+
+function skip(log: Log, reason: string): Result {
+  log.notice(`Skipped: ${reason}.`);
+  return { outcome: 'skipped', reason };
+}
+
+function done(log: Log, outcome: Outcome, reason: string): Result {
+  log.notice(`${reason}.`);
+  return { outcome, reason };
+}

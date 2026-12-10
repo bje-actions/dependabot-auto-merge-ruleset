@@ -1,0 +1,40 @@
+name: Dependabot auto-merge
+
+# The workflow an org or enterprise ruleset requires on every pull request
+# (rule type "workflows", see rulesets/). A ruleset ignores the file's own
+# event filters and runs it on every pull request, so the action itself
+# decides, and passes with a notice on every pull request it skips: any
+# author but dependabot[bot], a repository without the App secrets, and the
+# other gates in README.md.
+#
+# This check must never block a pull request, including under an `active`
+# ruleset (an org outside an enterprise has no `evaluate` mode):
+# - the action never fails, it reports skipped or failed-open instead;
+# - continue-on-error keeps the job green if the action itself crashes;
+# - the action gives up after 4 minutes, inside the job timeout below.
+#
+# pull_request_target, not pull_request: a Dependabot pull_request run gets no
+# Actions secrets, so it could not use the App. Safe here because nothing
+# checks out or runs pull request content; every read is an API call.
+# merge_group is accepted so a merge queue is not blocked, and skipped.
+on:
+  pull_request_target:
+  merge_group:
+
+permissions:
+  contents: read # custom property, branch rules, CODEOWNERS presence
+  pull-requests: read # the pull request commits, for the semver update type
+
+jobs:
+  auto-merge:
+    name: Dependabot auto-merge
+    if: github.event_name != 'merge_group'
+    # One bundled JS action and no checkout: the smallest runner is plenty.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: bje-actions/dependabot-auto-merge-ruleset@v1
+        continue-on-error: true
+        with:
+          app-client-id: ${{ secrets.GH_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}

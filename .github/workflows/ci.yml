@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# THE TWO JOB NAMES BELOW ARE A CONTRACT: "Build and test" and "Smoke test on
+# this pull request" are required by the repo ruleset Require CI, matched by
+# exact string. Renaming one does not fail the build: the required check never
+# reports and every pull request waits forever. Add a new required name to the
+# ruleset only after it has reported on main once; remove it from the ruleset
+# before the pull request that drops the job merges.
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # actions/upload-code-coverage writes a code quality report against the
+      # head commit, which feeds the enterprise Code Coverage ruleset.
+      code-quality: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm typecheck
+
+      - run: pnpm lint
+
+      - run: pnpm test
+
+      - uses: actions/upload-code-coverage@v1
+        with:
+          file: coverage/cobertura-coverage.xml
+          language: TypeScript
+          label: code-coverage/vitest
+
+      - name: dist must match src
+        run: |
+          pnpm build
+          git add --intent-to-add dist
+          git diff --exit-code dist && exit 0
+          status=$?
+          if [ "$status" -eq 1 ]; then
+            echo "::error::dist/ does not match src/. Run pnpm build and commit dist/."
+          else
+            echo "::error::git diff failed with status $status"
+          fi
+          exit 1
+
+  # Runs this build against this pull request. Its author is never
+  # dependabot[bot] on a same-repository pull request from a person, so the
+  # expected result is a skip with that reason, which exercises the bundle,
+  # the input handling and the outputs. A Dependabot pull request here gets no
+  # Actions secrets on the pull_request event, so it skips on the credentials
+  # instead. Both are success; anything else fails the job.
+  smoke:
+    name: Smoke test on this pull request
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run this build against this pull request
+        id: smoke
+        uses: ./
+        with:
+          app-client-id: ''
+          app-private-key: ''
+
+      - name: The smoke test must have skipped for the expected reason
+        env:
+          OUTCOME: ${{ steps.smoke.outputs.outcome }}
+          REASON: ${{ steps.smoke.outputs.reason }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          echo "outcome=${OUTCOME} reason=${REASON}"
+          test "$OUTCOME" = "skipped"
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then
+            case "$REASON" in "no App credentials"*) ;; *) exit 1 ;; esac
+          else
+            test "$REASON" = "the pull request author is ${AUTHOR}, not dependabot[bot]"
+          fi
