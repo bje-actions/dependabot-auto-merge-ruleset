@@ -109,6 +109,7 @@ describe('run: the gates, each skip with a notice and no write', () => {
       outcome: 'skipped',
       reason: 'main has no repository ruleset that requires status checks',
     });
+    expect(pr.approvedBy).toEqual([]);
     expect(pr.revoked).toBe(true);
   });
 
