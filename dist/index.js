@@ -50913,18 +50913,18 @@ function createWriter(token, repo, slug) {
             });
         }),
         enableAutoMerge: (pullRequestId, method, headSha) => describe('enabling auto-merge', async () => {
-            await octokit.graphql(`mutation auto($id: ID!, $method: PullRequestMergeMethod, $head: GitObjectID!) {
-            enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) {
+            await octokit.graphql(`mutation auto($id: ID!, $mergeMethod: PullRequestMergeMethod, $head: GitObjectID!) {
+            enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $mergeMethod, expectedHeadOid: $head }) {
               clientMutationId
             }
-          }`, { id: pullRequestId, method, head: headSha });
+          }`, { id: pullRequestId, mergeMethod: method, head: headSha });
         }),
         merge: (pullRequestId, method, headSha) => describe('merging the pull request', async () => {
-            await octokit.graphql(`mutation merge($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
-            mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) {
+            await octokit.graphql(`mutation merge($id: ID!, $mergeMethod: PullRequestMergeMethod!, $head: GitObjectID!) {
+            mergePullRequest(input: { pullRequestId: $id, mergeMethod: $mergeMethod, expectedHeadOid: $head }) {
               clientMutationId
             }
-          }`, { id: pullRequestId, method, head: headSha });
+          }`, { id: pullRequestId, mergeMethod: method, head: headSha });
         }),
         disableAutoMerge: (pullRequestId) => describe('turning off auto-merge', async () => {
             await octokit.graphql(`mutation disable($id: ID!) {
