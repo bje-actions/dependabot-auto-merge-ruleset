@@ -1,6 +1,6 @@
 # Rulesets
 
-Both rulesets require `.github/workflows/pr-dependabot-auto-merge.yml` from this repository at
+Both rulesets require `.github/workflows/dependabot-auto-merge-ruleset.yml` from this repository at
 `refs/heads/main` on the default branch of every repository they target.
 
 | File                                            | Scope                                          |

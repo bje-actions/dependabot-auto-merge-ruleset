@@ -25,7 +25,7 @@ the last tag (`feat` minor, `feat(scope)!:` major, `fix`, `docs`, `refactor` and
 move with each release. Squash merge is the only merge method enabled on this repository, which
 that workflow requires.
 
-`.github/workflows/pr-dependabot-auto-merge.yml` uses `@v1`, so a release reaches every
+`.github/workflows/dependabot-auto-merge-ruleset.yml` uses `@v1`, so a release reaches every
 repository the ruleset targets on the next pull request there. The rulesets require that
 workflow file at `refs/heads/main`, so a change to the file itself reaches them as soon as it
 merges, before any release.

@@ -1,4 +1,4 @@
-name: Dependabot auto-merge
+name: Dependabot auto-merge ruleset
 
 # The workflow an org or enterprise ruleset requires on every pull request
 # (rule type "workflows", see rulesets/). A ruleset ignores the file's own
@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   auto-merge:
-    name: Dependabot auto-merge
+    name: Dependabot auto-merge ruleset
     if: github.event_name != 'merge_group'
     # One bundled JS action and no checkout: the smallest runner is plenty.
     runs-on: ubuntu-slim

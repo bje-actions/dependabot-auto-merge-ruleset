@@ -1,5 +1,5 @@
 {
-  "name": "Dependabot auto-merge",
+  "name": "Dependabot auto-merge ruleset",
   "target": "branch",
   "enforcement": "active",
   "bypass_actors": [],
@@ -15,7 +15,7 @@
         "workflows": [
           {
             "repository_id": 1490623669,
-            "path": ".github/workflows/pr-dependabot-auto-merge.yml",
+            "path": ".github/workflows/dependabot-auto-merge-ruleset.yml",
             "ref": "refs/heads/main"
           }
         ]

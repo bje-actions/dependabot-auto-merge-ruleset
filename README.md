@@ -72,7 +72,7 @@ dependency with no semver update type means a skip.
 ## Usage
 
 As a ruleset-required workflow, see [`rulesets/`](rulesets/README.md) and
-[`.github/workflows/pr-dependabot-auto-merge.yml`](.github/workflows/pr-dependabot-auto-merge.yml).
+[`.github/workflows/dependabot-auto-merge-ruleset.yml`](.github/workflows/dependabot-auto-merge-ruleset.yml).
 In a single repository:
 
 ```yaml

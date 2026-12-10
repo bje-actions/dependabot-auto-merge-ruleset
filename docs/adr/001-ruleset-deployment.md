@@ -76,7 +76,7 @@ outside any enterprise.
 ## Consequences
 
 - A change to the action merged to `main` here reaches every pull request in every targeted
-  repository on the next `v1` move. A change to `.github/workflows/pr-dependabot-auto-merge.yml`
+  repository on the next `v1` move. A change to `.github/workflows/dependabot-auto-merge-ruleset.yml`
   reaches them as soon as it merges: the rulesets require that file at `refs/heads/main`. CI
   runs typecheck, lint, tests at 100% coverage, a dist-matches-source check, and a smoke run
   of the pull request's own build.
