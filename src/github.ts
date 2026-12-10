@@ -1,15 +1,21 @@
 // The Octokit adapter: every GitHub call the action makes, behind the two
-// interfaces `run.ts` consumes, so `run.ts` is tested against a fake and this
-// file is exercised by the sandbox rollout (the smoke job in ci.yml skips
-// before it). Nothing here checks out the repository: every read is an API
-// call.
+// interfaces `run.ts` consumes, so `run.ts` is tested against a fake. The
+// smoke job in ci.yml reaches only `customProperty`, on a Dependabot pull
+// request; the sandbox rollout exercises the rest. Nothing here checks out
+// the repository: every read is an API call.
 import * as core from '@actions/core';
 import { getOctokit } from '@actions/github';
 import { createAppAuth } from '@octokit/auth-app';
 import { retry } from '@octokit/plugin-retry';
 import { throttling } from '@octokit/plugin-throttling';
 import { request } from '@octokit/request';
-import type { BranchRule, MergeMethod, MergeState } from './policy';
+import { type BranchRule, type MergeMethod, propertyValueOf } from './policy';
+import {
+  type PullRequestState,
+  STATE_QUERY,
+  type StateResponse,
+  stateOf,
+} from './state';
 
 /**
  * How many times a rate limited request is retried before giving up. A wait
@@ -37,38 +43,35 @@ export interface Reader {
   commitMessages(number: number): Promise<string[]>;
 }
 
-export interface PullRequestState {
-  id: string;
-  headSha: string;
-  /** Logins whose latest review is an approval. An App's login is its slug. */
-  approvers: string[];
-  /** The repository setting "Allow auto-merge". */
-  autoMergeAllowed: boolean;
-  /** What gh reads: a queue from a ruleset or from classic branch protection. */
-  mergeQueueEnabled: boolean;
-  merge: MergeState;
-}
-
 /** Calls made as the GitHub App. */
 export interface Writer {
   readonly slug: string;
   state(number: number): Promise<PullRequestState>;
   approve(number: number, headSha: string): Promise<void>;
   /**
-   * A null method lets a merge queue decide. GitHub refuses when the head is
-   * no longer `headSha`, so a newer commit is left to the run for that commit.
+   * A null method lets a merge queue decide. Pinned to `headSha`: GitHub
+   * refuses when the head is no longer that commit, the call throws, and the
+   * run fails open, leaving the newer commit to its own run.
    */
   enableAutoMerge(
     pullRequestId: string,
     method: MergeMethod | null,
     headSha: string,
   ): Promise<void>;
+  /** Pinned to `headSha` the same way as `enableAutoMerge`. */
   merge(
     pullRequestId: string,
     method: MergeMethod,
     headSha: string,
   ): Promise<void>;
-  /** Best effort: the token expires within the hour regardless. */
+  /** Not pinned: GitHub takes no expected head for it. */
+  disableAutoMerge(pullRequestId: string): Promise<void>;
+  /** Takes the pull request out of the merge queue. Not pinned either. */
+  dequeue(pullRequestId: string): Promise<void>;
+  /**
+   * Best effort, with a warning on failure: the token expires within the
+   * hour regardless.
+   */
   revoke(): Promise<void>;
 }
 
@@ -124,8 +127,7 @@ export function createReader(token: string, repo: Repo): Reader {
             ...repo,
           },
         );
-        const found = data.find((entry) => entry.property_name === name);
-        return found === undefined ? null : found.value;
+        return propertyValueOf(data, name);
       }),
 
     branchRules: (branch) =>
@@ -173,46 +175,6 @@ export function createReader(token: string, repo: Repo): Reader {
   };
 }
 
-export const STATE_QUERY = `
-  query state($owner: String!, $repo: String!, $number: Int!) {
-    repository(owner: $owner, name: $repo) {
-      autoMergeAllowed
-      squashMergeAllowed
-      mergeCommitAllowed
-      rebaseMergeAllowed
-      pullRequest(number: $number) {
-        id
-        headRefOid
-        mergeStateStatus
-        isInMergeQueue
-        isMergeQueueEnabled
-        autoMergeRequest { enabledAt }
-        latestReviews(first: 100) { nodes { state author { login } } }
-      }
-    }
-  }
-`;
-
-interface StateResponse {
-  repository: {
-    autoMergeAllowed: boolean;
-    squashMergeAllowed: boolean;
-    mergeCommitAllowed: boolean;
-    rebaseMergeAllowed: boolean;
-    pullRequest: {
-      id: string;
-      headRefOid: string;
-      mergeStateStatus: string;
-      isInMergeQueue: boolean;
-      isMergeQueueEnabled: boolean;
-      autoMergeRequest: { enabledAt: string | null } | null;
-      latestReviews: {
-        nodes: { state: string; author: { login: string } | null }[];
-      };
-    };
-  };
-}
-
 /**
  * Mints an installation token for this repository only. The client ID works
  * where `@octokit/auth-app` asks for an App ID.
@@ -248,28 +210,7 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
           ...repo,
           number,
         });
-        const { pullRequest: pr, ...settings } = data.repository;
-        return {
-          id: pr.id,
-          headSha: pr.headRefOid,
-          approvers: pr.latestReviews.nodes
-            .filter(
-              (review) => review.state === 'APPROVED' && review.author !== null,
-            )
-            .map((review) => review.author?.login ?? ''),
-          autoMergeAllowed: settings.autoMergeAllowed,
-          mergeQueueEnabled: pr.isMergeQueueEnabled,
-          merge: {
-            mergeStateStatus: pr.mergeStateStatus,
-            isInMergeQueue: pr.isInMergeQueue,
-            autoMergeEnabled: pr.autoMergeRequest !== null,
-            settings: {
-              squash: settings.squashMergeAllowed,
-              merge: settings.mergeCommitAllowed,
-              rebase: settings.rebaseMergeAllowed,
-            },
-          },
-        };
+        return stateOf(data);
       }),
 
     approve: (number, headSha) =>
@@ -306,11 +247,37 @@ function createWriter(token: string, repo: Repo, slug: string): Writer {
         );
       }),
 
+    disableAutoMerge: (pullRequestId) =>
+      describe('turning off auto-merge', async () => {
+        await octokit.graphql(
+          `mutation disable($id: ID!) {
+            disablePullRequestAutoMerge(input: { pullRequestId: $id }) {
+              clientMutationId
+            }
+          }`,
+          { id: pullRequestId },
+        );
+      }),
+
+    dequeue: (pullRequestId) =>
+      describe('taking the pull request out of the merge queue', async () => {
+        await octokit.graphql(
+          `mutation dequeue($id: ID!) {
+            dequeuePullRequest(input: { id: $id }) {
+              clientMutationId
+            }
+          }`,
+          { id: pullRequestId },
+        );
+      }),
+
     revoke: async () => {
       try {
         await octokit.request('DELETE /installation/token');
       } catch (error) {
-        core.debug(`revoking the installation token: ${messageOf(error)}`);
+        core.warning(
+          `Could not revoke the App installation token: ${messageOf(error)}`,
+        );
       }
     },
   };

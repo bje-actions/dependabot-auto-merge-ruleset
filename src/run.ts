@@ -1,7 +1,9 @@
 // The gates, in order, and the approve-and-merge. The first gate that fails
 // ends the run with `skipped` and a notice that names it. This never throws:
 // a ruleset may require this check, and it must never block a pull request,
-// so any error becomes `failed-open` with a warning.
+// so any error becomes `failed-open` with a warning. A pull request that the
+// App set to auto-merge on an earlier head, and that no longer qualifies,
+// has that auto-merge taken back before the skip (`retract`).
 import type { Connect, Credentials, Reader, Writer } from './github';
 import { messageOf } from './github';
 import { updateTypeOf } from './metadata';
@@ -12,8 +14,11 @@ import {
   isWithin,
   mergePlanOf,
   PROPERTY,
+  type Retraction,
+  retractionsOf,
   thresholdOf,
 } from './policy';
+import type { PullRequestState } from './state';
 
 export interface PullRequest {
   number: number;
@@ -85,23 +90,36 @@ export async function run(
         `${PROPERTY} is '${threshold.unknown}', which is not a known value`,
       );
     }
-    if (threshold === 'disabled')
-      return skip(log, `${PROPERTY} is disabled on this repository`);
+    // An opted-out repository still connects, to take back an auto-merge the
+    // App set up before the opt-out. With no App to connect, it just skips.
+    const disabled = threshold === 'disabled';
+    const disabledReason = `${PROPERTY} is disabled on this repository`;
 
     if (credentials.clientId === '' || credentials.privateKey === '') {
       return skip(
         log,
-        'no App credentials are configured (app-client-id or app-private-key is empty)',
+        disabled
+          ? disabledReason
+          : 'no App credentials are configured (app-client-id or app-private-key is empty)',
       );
     }
     try {
       writer = await deps.connect(credentials);
     } catch (error) {
+      if (disabled) return skip(log, disabledReason);
       log.warning(`Could not get a token for the App: ${messageOf(error)}`);
       return skip(
         log,
         'could not get an App installation token for this repository',
       );
+    }
+
+    if (disabled) {
+      const state = await writer.state(pr.number);
+      // A newer commit has its own run, which takes it back.
+      if (state.headSha !== pr.headSha) return skip(log, disabledReason);
+      // Awaited, so a failed call lands in the catch below.
+      return await retract(writer, state, log, disabledReason);
     }
 
     const rules = await deps.reader.branchRules(pr.baseRef);
@@ -116,22 +134,25 @@ export async function run(
     }
 
     const before = await writer.state(pr.number);
-    if (before.headSha !== pr.headSha) {
-      return skip(
-        log,
-        'the pull request has a newer commit; the run for that commit handles it',
-      );
-    }
+    if (before.headSha !== pr.headSha) return skip(log, NEWER_COMMIT);
     const mergeQueue = hasMergeQueue(rules) || before.mergeQueueEnabled;
     if (!mergeQueue && !before.autoMergeAllowed) {
       return skip(log, 'neither auto-merge nor a merge queue is enabled');
     }
 
     const update = updateTypeOf(await deps.reader.commitMessages(pr.number));
-    if (update === null)
-      return skip(log, 'the commits carry no semver update type');
+    if (update === null) {
+      return await retract(
+        writer,
+        before,
+        log,
+        'the commits carry no semver update type',
+      );
+    }
     if (!isWithin(update, threshold)) {
-      return skip(
+      return await retract(
+        writer,
+        before,
         log,
         `a ${update} update is above the ${PROPERTY} threshold of ${threshold}`,
       );
@@ -142,6 +163,7 @@ export async function run(
       await writer.approve(pr.number, pr.headSha);
       log.info(`Approved as ${writer.slug}.`);
       after = await writer.state(pr.number);
+      if (after.headSha !== pr.headSha) return skip(log, NEWER_COMMIT);
     }
 
     const plan = mergePlanOf(after.merge, mergeQueue);
@@ -179,6 +201,40 @@ export async function run(
   } finally {
     await writer?.revoke();
   }
+}
+
+const NEWER_COMMIT =
+  'the pull request has a newer commit; the run for that commit handles it';
+
+const RETRACTED: Record<Retraction, string> = {
+  'disable-auto-merge': 'turned off the auto-merge this App enabled',
+  dequeue: 'took it out of the merge queue this App put it in',
+};
+
+/**
+ * Skips, and first takes back what this App set up on an earlier head of a
+ * pull request that no longer qualifies: Dependabot can rebuild a pull
+ * request in place, so a patch update the App set to auto-merge can turn
+ * into a major one. A person's auto-merge is left alone. Neither call takes
+ * an expected head, so a commit pushed meanwhile loses its auto-merge too;
+ * that errs toward not merging, and the run for that commit decides again.
+ */
+async function retract(
+  writer: Writer,
+  state: PullRequestState,
+  log: Log,
+  reason: string,
+): Promise<Result> {
+  const done: string[] = [];
+  for (const step of retractionsOf(state.merge, writer.slug)) {
+    if (step === 'disable-auto-merge') await writer.disableAutoMerge(state.id);
+    else await writer.dequeue(state.id);
+    done.push(RETRACTED[step]);
+  }
+  return skip(
+    log,
+    done.length === 0 ? reason : `${reason}; ${done.join(', and ')}`,
+  );
 }
 
 function skip(log: Log, reason: string): Result {

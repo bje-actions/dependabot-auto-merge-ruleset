@@ -8,6 +8,19 @@ export const DEPENDABOT = 'dependabot[bot]';
 export type Threshold = 'disabled' | UpdateType;
 
 /**
+ * The raw value of one property from `GET /repos/{o}/{r}/properties/values`,
+ * whatever its type, or null when the repository has none. It is passed on
+ * as is: reading an array as unset would merge every semver level.
+ */
+export function propertyValueOf(
+  entries: readonly { property_name: string; value: unknown }[],
+  name: string,
+): unknown {
+  const found = entries.find((entry) => entry.property_name === name);
+  return found === undefined ? null : found.value;
+}
+
+/**
  * Unset means `major`: every semver update merges. A value that is not a
  * string (a multi-select property returns an array) is unknown, not unset,
  * so it skips rather than merging everything.
@@ -67,10 +80,21 @@ export function methodOf(settings: MergeSettings): MergeMethod | null {
   return null;
 }
 
+/**
+ * Who set up an auto-merge or a merge queue entry: the GitHub App's slug
+ * when a GitHub App did (its GraphQL login), null for a person or an unknown
+ * actor.
+ */
+export interface SetBy {
+  app: string | null;
+}
+
 export interface MergeState {
   mergeStateStatus: string;
-  isInMergeQueue: boolean;
-  autoMergeEnabled: boolean;
+  /** The merge queue entry, null when the pull request is not queued. */
+  queued: SetBy | null;
+  /** The auto-merge request, null when auto-merge is off. */
+  autoMerge: SetBy | null;
   settings: MergeSettings;
 }
 
@@ -88,7 +112,7 @@ export type MergePlan =
  * refuses auto-merge on one in a clean state; anything else gets auto-merge.
  */
 export function mergePlanOf(state: MergeState, mergeQueue: boolean): MergePlan {
-  if (state.isInMergeQueue || state.autoMergeEnabled)
+  if (state.queued !== null || state.autoMerge !== null)
     return { kind: 'already-enabled' };
   if (mergeQueue) return { kind: 'enqueue' };
   const method = methodOf(state.settings);
@@ -96,6 +120,23 @@ export function mergePlanOf(state: MergeState, mergeQueue: boolean): MergePlan {
   if (IMMEDIATELY_MERGEABLE.has(state.mergeStateStatus))
     return { kind: 'merge', method };
   return { kind: 'auto', method };
+}
+
+export type Retraction = 'disable-auto-merge' | 'dequeue';
+
+/**
+ * How to take back a merge that this App set up, for a pull request that no
+ * longer qualifies: turn off its auto-merge, then take it out of the merge
+ * queue, so the auto-merge request cannot queue it again. Only what the App
+ * set up itself: a person's auto-merge or queue entry is theirs to keep.
+ * An empty slug matches nothing.
+ */
+export function retractionsOf(state: MergeState, slug: string): Retraction[] {
+  if (slug === '') return [];
+  const steps: Retraction[] = [];
+  if (state.autoMerge?.app === slug) steps.push('disable-auto-merge');
+  if (state.queued?.app === slug) steps.push('dequeue');
+  return steps;
 }
 
 /** gh's isImmediatelyMergeable. */

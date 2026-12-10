@@ -1,6 +1,7 @@
-import type { Connect, PullRequestState, Reader, Writer } from '../src/github';
+import type { Connect, Reader, Writer } from '../src/github';
 import type { BranchRule, MergeMethod } from '../src/policy';
 import type { Event, Log, PullRequest } from '../src/run';
+import type { PullRequestState } from '../src/state';
 
 export const SLUG = 'bje-merge';
 export const HEAD = 'abc123';
@@ -46,7 +47,8 @@ export const STATUS_CHECKS: BranchRule = {
 };
 
 export interface World {
-  property?: string | null;
+  /** The raw custom property value, as the API returns it. */
+  property?: unknown;
   rules?: BranchRule[];
   codeowners?: boolean;
   messages?: string[];
@@ -55,9 +57,17 @@ export interface World {
   writeError?: unknown;
   /** A commit pushed after the first state read: later reads see it as the head. */
   pushedDuringRun?: string;
+  /** A commit pushed after the last state read, just before the first pinned write. */
+  pushedBeforeWrite?: string;
+  /** Auto-merge already on the pull request when the run starts. */
+  autoMerge?: Outcome['autoMerge'];
+  /** A merge queue entry already there when the run starts. */
+  queued?: Outcome['queued'];
   /** The App's view of the pull request, before any write. */
   state?: Partial<Omit<PullRequestState, 'merge'>> & {
-    merge?: Partial<PullRequestState['merge']>;
+    merge?: Partial<
+      Pick<PullRequestState['merge'], 'mergeStateStatus' | 'settings'>
+    >;
   };
 }
 
@@ -66,7 +76,10 @@ export interface Outcome {
   approvedBy: string[];
   /** The commit the App's approval is on. */
   approvedSha: string | null;
-  autoMerge: MergeMethod | 'queue' | null;
+  /** The auto-merge request: its method (`queue` for none), and the App that set it. */
+  autoMerge: { method: MergeMethod | 'queue'; app: string | null } | null;
+  /** The merge queue entry, and the App that queued it. */
+  queued: { app: string | null } | null;
   mergedWith: MergeMethod | null;
   revoked: boolean;
   /** The mergeStateStatus an approval moves the pull request to. */
@@ -80,24 +93,28 @@ export interface Outcome {
  */
 export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
   const base = world.state ?? {};
-  const pr: Outcome & { state: PullRequestState } = {
+  // Auto-merge and the queue live only in `autoMerge` and `queued`; every
+  // state read derives from them, so a write is seen by the next read.
+  const pr: Outcome & {
+    state: Omit<PullRequestState, 'approvers' | 'merge'> & {
+      merge: Pick<PullRequestState['merge'], 'mergeStateStatus' | 'settings'>;
+    };
+  } = {
     approvedBy: [...(base.approvers ?? [])],
     approvedSha: null,
-    autoMerge: null,
+    autoMerge: world.autoMerge ?? null,
+    queued: world.queued ?? null,
     mergedWith: null,
     revoked: false,
     afterApproval,
     state: {
       id: 'PR_1',
       headSha: HEAD,
-      approvers: [],
       autoMergeAllowed: true,
       mergeQueueEnabled: false,
       ...base,
       merge: {
         mergeStateStatus: 'BLOCKED',
-        isInMergeQueue: false,
-        autoMergeEnabled: false,
         settings: { squash: true, merge: true, rebase: true },
         ...base.merge,
       },
@@ -113,6 +130,9 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
   };
   /** As GitHub's expectedHeadOid: refuse a write for a head that is not the current one. */
   const pinned = async (headSha: string, change: () => void) => {
+    if (world.pushedBeforeWrite !== undefined) {
+      pr.state.headSha = world.pushedBeforeWrite;
+    }
     if (headSha !== pr.state.headSha) {
       throw new Error(`the head is ${pr.state.headSha}, not ${headSha}`);
     }
@@ -136,7 +156,11 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
       return {
         ...pr.state,
         approvers: [...pr.approvedBy],
-        merge: { ...pr.state.merge },
+        merge: {
+          ...pr.state.merge,
+          autoMerge: pr.autoMerge === null ? null : { app: pr.autoMerge.app },
+          queued: pr.queued === null ? null : { ...pr.queued },
+        },
       };
     },
     approve: (_number, sha) =>
@@ -147,11 +171,22 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
       }),
     enableAutoMerge: (_id, method, sha) =>
       pinned(sha, () => {
-        pr.autoMerge = method ?? 'queue';
+        pr.autoMerge = { method: method ?? 'queue', app: SLUG };
       }),
     merge: (_id, method, sha) =>
       pinned(sha, () => {
         pr.mergedWith = method;
+      }),
+    // GitHub refuses both when there is nothing to undo.
+    disableAutoMerge: () =>
+      write(() => {
+        if (pr.autoMerge === null) throw new Error('auto-merge is not on');
+        pr.autoMerge = null;
+      }),
+    dequeue: () =>
+      write(() => {
+        if (pr.queued === null) throw new Error('not in the merge queue');
+        pr.queued = null;
       }),
     revoke: async () => {
       pr.revoked = true;

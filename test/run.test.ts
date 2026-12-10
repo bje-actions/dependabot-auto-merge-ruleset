@@ -70,14 +70,54 @@ describe('run: the gates, each skip with a notice and no write', () => {
   });
 
   it('the custom property is disabled', async () => {
-    const { result, pr } = await runWith({ property: 'disabled' });
+    const { result, pr, log } = await runWith({ property: 'disabled' });
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'dependabot-auto-merge-semver is disabled on this repository',
     });
+    expect(log.warnings).toEqual([]);
     expect(pr.approvedBy).toEqual([]);
-    // Before the App connects: an opted-out repository mints no token.
-    expect(pr.revoked).toBe(false);
+    expect(pr.autoMerge).toBeNull();
+    // The App connects, to take back an earlier auto-merge, and is revoked.
+    expect(pr.revoked).toBe(true);
+  });
+
+  it.each([
+    [
+      'empty credentials',
+      { world: {}, credentials: { ...CREDENTIALS, privateKey: '' } },
+    ],
+    [
+      'no installation token',
+      {
+        world: { connectError: new Error('Not Found') },
+        credentials: CREDENTIALS,
+      },
+    ],
+  ])(
+    'the custom property is disabled, with %s, and no warning',
+    async (_name, { world, credentials }) => {
+      const { result, log } = await runWith(
+        { property: 'disabled', ...world },
+        event(),
+        credentials,
+      );
+      expect(result).toEqual({
+        outcome: 'skipped',
+        reason: 'dependabot-auto-merge-semver is disabled on this repository',
+      });
+      expect(log.warnings).toEqual([]);
+    },
+  );
+
+  it('the custom property is a list, which is unknown rather than unset', async () => {
+    const { result, pr } = await runWith({ property: ['patch'] });
+    expect(result).toEqual({
+      outcome: 'skipped',
+      reason:
+        'dependabot-auto-merge-semver is \'["patch"]\', which is not a known value',
+    });
+    expect(pr.approvedBy).toEqual([]);
   });
 
   it('the custom property has an unknown value, with a warning', async () => {
@@ -210,7 +250,7 @@ describe('run: approves and merges', () => {
     });
     expect(pr.approvedBy).toEqual([SLUG]);
     expect(pr.approvedSha).toBe(HEAD);
-    expect(pr.autoMerge).toBe('SQUASH');
+    expect(pr.autoMerge).toEqual({ method: 'SQUASH', app: SLUG });
     expect(pr.revoked).toBe(true);
     expect(log.notices).toEqual([
       'a patch update, set to auto-merge (squash).',
@@ -223,7 +263,7 @@ describe('run: approves and merges', () => {
         merge: { settings: { squash: false, merge: false, rebase: true } },
       },
     });
-    expect(pr.autoMerge).toBe('REBASE');
+    expect(pr.autoMerge?.method).toBe('REBASE');
   });
 
   it('does not approve twice', async () => {
@@ -249,7 +289,7 @@ describe('run: approves and merges', () => {
       outcome: 'enqueued',
       reason: 'a patch update, queued to merge',
     });
-    expect(pr.autoMerge).toBe('queue');
+    expect(pr.autoMerge?.method).toBe('queue');
   });
 
   it('joins a merge queue from classic branch protection, which has no ruleset rule', async () => {
@@ -257,7 +297,7 @@ describe('run: approves and merges', () => {
       state: { autoMergeAllowed: false, mergeQueueEnabled: true },
     });
     expect(result.outcome).toBe('enqueued');
-    expect(pr.autoMerge).toBe('queue');
+    expect(pr.autoMerge?.method).toBe('queue');
   });
 
   it('merges directly when the approval leaves the pull request clean', async () => {
@@ -280,18 +320,29 @@ describe('run: approves and merges', () => {
 
   it('leaves auto-merge that is already on', async () => {
     const { result, pr } = await runWith({
-      state: { approvers: [SLUG], merge: { autoMergeEnabled: true } },
+      state: { approvers: [SLUG] },
+      autoMerge: { method: 'MERGE', app: null },
     });
     expect(result).toEqual({
       outcome: 'already-enabled',
       reason: 'auto-merge or the merge queue already has it',
     });
+    expect(pr.autoMerge).toEqual({ method: 'MERGE', app: null });
+  });
+
+  it('leaves a pull request already in the merge queue', async () => {
+    const { result, pr } = await runWith({
+      state: { approvers: [SLUG] },
+      queued: { app: null },
+    });
+    expect(result.outcome).toBe('already-enabled');
+    expect(pr.queued).toEqual({ app: null });
     expect(pr.autoMerge).toBeNull();
   });
 
   it('still approves when auto-merge is already on', async () => {
     const { result, pr } = await runWith({
-      state: { merge: { autoMergeEnabled: true } },
+      autoMerge: { method: 'MERGE', app: null },
     });
     expect(result.outcome).toBe('already-enabled');
     expect(pr.approvedBy).toEqual([SLUG]);
@@ -311,15 +362,136 @@ describe('run: approves and merges', () => {
     expect(pr.autoMerge).toBeNull();
   });
 
-  it('enables nothing when a commit lands during the run', async () => {
-    const { result, pr } = await runWith({ pushedDuringRun: 'def456' });
+  it('skips, enabling nothing, when a commit lands before the second read', async () => {
+    const { result, pr, log } = await runWith({ pushedDuringRun: 'def456' });
     expect(result).toEqual({
-      outcome: 'failed-open',
-      reason: `the head is def456, not ${HEAD}`,
+      outcome: 'skipped',
+      reason:
+        'the pull request has a newer commit; the run for that commit handles it',
     });
+    expect(log.warnings).toEqual([]);
     expect(pr.approvedSha).toBe(HEAD);
     expect(pr.autoMerge).toBeNull();
   });
+
+  it.each([
+    ['auto-merge', {}, 'BLOCKED'],
+    ['the queue', { state: { mergeQueueEnabled: true } }, 'BLOCKED'],
+    ['a direct merge', {}, 'CLEAN'],
+    [
+      'auto-merge, already approved',
+      { state: { approvers: [SLUG] } },
+      'BLOCKED',
+    ],
+  ])(
+    'pins %s to the head it checked, against a commit after the last read',
+    async (_name, world, afterApproval) => {
+      const github = fakeGitHub(
+        { ...world, pushedBeforeWrite: 'def456' },
+        afterApproval,
+      );
+      const result = await run(event(), CREDENTIALS, github, recordingLog());
+      expect(result).toEqual({
+        outcome: 'failed-open',
+        reason: `the head is def456, not ${HEAD}`,
+      });
+      expect(github.pr.autoMerge).toBeNull();
+      expect(github.pr.mergedWith).toBeNull();
+    },
+  );
+});
+
+describe('run: takes back an auto-merge that no longer qualifies', () => {
+  const mine = { method: 'SQUASH', app: SLUG } as const;
+  const major = [message('version-update:semver-major')];
+
+  it.each([
+    [
+      'above the threshold',
+      { property: 'minor', messages: major },
+      'a major update is above the dependabot-auto-merge-semver threshold of minor',
+    ],
+    [
+      'with no semver update type',
+      { messages: ['Bump things'] },
+      'the commits carry no semver update type',
+    ],
+    [
+      'on an opted-out repository',
+      { property: 'disabled' },
+      'dependabot-auto-merge-semver is disabled on this repository',
+    ],
+  ])(
+    'turns off its own auto-merge %s, and says so',
+    async (_name, world, reason) => {
+      const { result, pr, log } = await runWith({ ...world, autoMerge: mine });
+      const said = `${reason}; turned off the auto-merge this App enabled`;
+      expect(result).toEqual({ outcome: 'skipped', reason: said });
+      expect(log.notices).toEqual([`Skipped: ${said}.`]);
+      expect(pr.autoMerge).toBeNull();
+      expect(pr.approvedBy).toEqual([]);
+    },
+  );
+
+  it('turns off its auto-merge and takes it out of the queue it put it in', async () => {
+    const { result, pr } = await runWith({
+      property: 'minor',
+      messages: major,
+      autoMerge: mine,
+      queued: { app: SLUG },
+    });
+    expect(result.reason).toBe(
+      'a major update is above the dependabot-auto-merge-semver threshold of minor; turned off the auto-merge this App enabled, and took it out of the merge queue this App put it in',
+    );
+    expect(pr.autoMerge).toBeNull();
+    expect(pr.queued).toBeNull();
+  });
+
+  it('leaves a person’s auto-merge and queue entry alone', async () => {
+    const { result, pr } = await runWith({
+      property: 'minor',
+      messages: major,
+      autoMerge: { method: 'SQUASH', app: null },
+      queued: { app: null },
+    });
+    expect(result.reason).toBe(
+      'a major update is above the dependabot-auto-merge-semver threshold of minor',
+    );
+    expect(pr.autoMerge).toEqual({ method: 'SQUASH', app: null });
+    expect(pr.queued).toEqual({ app: null });
+  });
+
+  it('leaves it on an opted-out repository when the head moved', async () => {
+    const { result, pr } = await runWith({
+      property: 'disabled',
+      autoMerge: mine,
+      state: { headSha: 'def456' },
+    });
+    expect(result.reason).toBe(
+      'dependabot-auto-merge-semver is disabled on this repository',
+    );
+    expect(pr.autoMerge).toEqual(mine);
+  });
+
+  it.each([
+    ['opted out', { property: 'disabled' }],
+    ['above the threshold', { property: 'minor', messages: major }],
+    ['with no semver update type', { messages: ['Bump things'] }],
+  ])(
+    'fails open, still revoking, when turning it off fails, %s',
+    async (_name, world) => {
+      const { result, pr } = await runWith({
+        ...world,
+        autoMerge: mine,
+        writeError: new Error('turning off auto-merge: Forbidden'),
+      });
+      expect(result).toEqual({
+        outcome: 'failed-open',
+        reason: 'turning off auto-merge: Forbidden',
+      });
+      expect(pr.revoked).toBe(true);
+    },
+  );
 });
 
 describe('run: never throws', () => {

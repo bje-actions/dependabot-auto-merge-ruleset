@@ -50554,212 +50554,6 @@ throttling.VERSION = plugin_throttling_dist_bundle_VERSION;
 throttling.triggersNotification = triggersNotification;
 
 
-;// CONCATENATED MODULE: ./build/github.js
-// The Octokit adapter: every GitHub call the action makes, behind the two
-// interfaces `run.ts` consumes, so `run.ts` is tested against a fake and this
-// file is exercised by the sandbox rollout (the smoke job in ci.yml skips
-// before it). Nothing here checks out the repository: every read is an API
-// call.
-
-
-
-
-
-
-/**
- * How many times a rate limited request is retried before giving up. A wait
- * over 60 seconds also gives up, to stay inside the 4 minute deadline.
- */
-const MAX_RATE_LIMIT_RETRIES = 2;
-function onRateLimit(retryAfter, options, _octokit, retryCount) {
-    const target = `${options.method ?? 'GET'} ${options.url ?? 'unknown'}`;
-    if (retryCount >= MAX_RATE_LIMIT_RETRIES || retryAfter > 60) {
-        warning(`Rate limited on ${target}, giving up.`);
-        return false;
-    }
-    warning(`Rate limited on ${target}, retrying in ${retryAfter}s.`);
-    return true;
-}
-function octokitFor(token) {
-    return getOctokit(token, { throttle: { onRateLimit, onSecondaryRateLimit: onRateLimit } }, retry, throttling);
-}
-function createReader(token, repo) {
-    // Built on first use, so a run that skips before any read never needs a token.
-    let client;
-    const lazy = () => {
-        client ??= octokitFor(token);
-        return client;
-    };
-    return {
-        customProperty: (name) => describe('reading the repository custom properties', async () => {
-            const { data } = await lazy().request('GET /repos/{owner}/{repo}/properties/values', {
-                ...repo,
-            });
-            const found = data.find((entry) => entry.property_name === name);
-            return found === undefined ? null : found.value;
-        }),
-        branchRules: (branch) => describe(`reading the rules on ${branch}`, async () => {
-            const rules = await lazy().paginate('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
-                ...repo,
-                branch,
-                per_page: 100,
-            });
-            return rules.map((rule) => ({
-                type: rule.type,
-                sourceType: rule.ruleset_source_type ??
-                    '',
-            }));
-        }),
-        hasCodeowners: (ref) => describe('looking for a CODEOWNERS file', async () => {
-            try {
-                await lazy().request('GET /repos/{owner}/{repo}/codeowners/errors', {
-                    ...repo,
-                    ref,
-                });
-                return true;
-            }
-            catch (error) {
-                // 404 is the answer for "no CODEOWNERS file", not a failure.
-                if (statusOf(error) === 404)
-                    return false;
-                throw error;
-            }
-        }),
-        commitMessages: (number) => describe('listing the pull request commits', async () => {
-            const commits = await lazy().paginate(lazy().rest.pulls.listCommits, {
-                ...repo,
-                pull_number: number,
-                per_page: 100,
-            });
-            return commits.map((commit) => commit.commit.message);
-        }),
-    };
-}
-const STATE_QUERY = `
-  query state($owner: String!, $repo: String!, $number: Int!) {
-    repository(owner: $owner, name: $repo) {
-      autoMergeAllowed
-      squashMergeAllowed
-      mergeCommitAllowed
-      rebaseMergeAllowed
-      pullRequest(number: $number) {
-        id
-        headRefOid
-        mergeStateStatus
-        isInMergeQueue
-        isMergeQueueEnabled
-        autoMergeRequest { enabledAt }
-        latestReviews(first: 100) { nodes { state author { login } } }
-      }
-    }
-  }
-`;
-/**
- * Mints an installation token for this repository only. The client ID works
- * where `@octokit/auth-app` asks for an App ID.
- */
-function connector(repo) {
-    return async ({ clientId, privateKey }) => {
-        const auth = createAppAuth({ appId: clientId, privateKey, request: dist_bundle_request });
-        const jwt = (await auth({ type: 'app' })).token;
-        const asApp = dist_bundle_request.defaults({
-            headers: { authorization: `bearer ${jwt}` },
-        });
-        const app = await asApp('GET /app');
-        const installation = await asApp('GET /repos/{owner}/{repo}/installation', {
-            ...repo,
-        });
-        const { token } = await auth({
-            type: 'installation',
-            installationId: installation.data.id,
-            repositoryNames: [repo.repo],
-        });
-        return createWriter(token, repo, app.data?.slug ?? '');
-    };
-}
-function createWriter(token, repo, slug) {
-    const octokit = octokitFor(token);
-    return {
-        slug,
-        state: (number) => describe('reading the pull request state', async () => {
-            const data = await octokit.graphql(STATE_QUERY, {
-                ...repo,
-                number,
-            });
-            const { pullRequest: pr, ...settings } = data.repository;
-            return {
-                id: pr.id,
-                headSha: pr.headRefOid,
-                approvers: pr.latestReviews.nodes
-                    .filter((review) => review.state === 'APPROVED' && review.author !== null)
-                    .map((review) => review.author?.login ?? ''),
-                autoMergeAllowed: settings.autoMergeAllowed,
-                mergeQueueEnabled: pr.isMergeQueueEnabled,
-                merge: {
-                    mergeStateStatus: pr.mergeStateStatus,
-                    isInMergeQueue: pr.isInMergeQueue,
-                    autoMergeEnabled: pr.autoMergeRequest !== null,
-                    settings: {
-                        squash: settings.squashMergeAllowed,
-                        merge: settings.mergeCommitAllowed,
-                        rebase: settings.rebaseMergeAllowed,
-                    },
-                },
-            };
-        }),
-        approve: (number, headSha) => describe('approving the pull request', async () => {
-            await octokit.rest.pulls.createReview({
-                ...repo,
-                pull_number: number,
-                commit_id: headSha,
-                event: 'APPROVE',
-            });
-        }),
-        enableAutoMerge: (pullRequestId, method, headSha) => describe('enabling auto-merge', async () => {
-            await octokit.graphql(`mutation auto($id: ID!, $method: PullRequestMergeMethod, $head: GitObjectID!) {
-            enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) {
-              clientMutationId
-            }
-          }`, { id: pullRequestId, method, head: headSha });
-        }),
-        merge: (pullRequestId, method, headSha) => describe('merging the pull request', async () => {
-            await octokit.graphql(`mutation merge($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
-            mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) {
-              clientMutationId
-            }
-          }`, { id: pullRequestId, method, head: headSha });
-        }),
-        revoke: async () => {
-            try {
-                await octokit.request('DELETE /installation/token');
-            }
-            catch (error) {
-                debug(`revoking the installation token: ${messageOf(error)}`);
-            }
-        },
-    };
-}
-/** Rethrow with the call named, so a bare Octokit message says what failed. */
-async function describe(what, call) {
-    try {
-        return await call();
-    }
-    catch (error) {
-        throw new Error(`${what}: ${messageOf(error)}`, { cause: error });
-    }
-}
-function statusOf(error) {
-    return typeof error === 'object' &&
-        error !== null &&
-        'status' in error &&
-        typeof error.status === 'number'
-        ? error.status
-        : undefined;
-}
-function messageOf(error) {
-    return error instanceof Error ? error.message : String(error);
-}
-
 // EXTERNAL MODULE: ./node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/index.js
 var dist = __nccwpck_require__(8009);
 ;// CONCATENATED MODULE: ./build/metadata.js
@@ -50824,6 +50618,15 @@ function highestOf(block) {
 const PROPERTY = 'dependabot-auto-merge-semver';
 const DEPENDABOT = 'dependabot[bot]';
 /**
+ * The raw value of one property from `GET /repos/{o}/{r}/properties/values`,
+ * whatever its type, or null when the repository has none. It is passed on
+ * as is: reading an array as unset would merge every semver level.
+ */
+function propertyValueOf(entries, name) {
+    const found = entries.find((entry) => entry.property_name === name);
+    return found === undefined ? null : found.value;
+}
+/**
  * Unset means `major`: every semver update merges. A value that is not a
  * string (a multi-select property returns an array) is unknown, not unset,
  * so it skips rather than merging everything.
@@ -50871,7 +50674,7 @@ function methodOf(settings) {
  * refuses auto-merge on one in a clean state; anything else gets auto-merge.
  */
 function mergePlanOf(state, mergeQueue) {
-    if (state.isInMergeQueue || state.autoMergeEnabled)
+    if (state.queued !== null || state.autoMerge !== null)
         return { kind: 'already-enabled' };
     if (mergeQueue)
         return { kind: 'enqueue' };
@@ -50882,8 +50685,272 @@ function mergePlanOf(state, mergeQueue) {
         return { kind: 'merge', method };
     return { kind: 'auto', method };
 }
+/**
+ * How to take back a merge that this App set up, for a pull request that no
+ * longer qualifies: turn off its auto-merge, then take it out of the merge
+ * queue, so the auto-merge request cannot queue it again. Only what the App
+ * set up itself: a person's auto-merge or queue entry is theirs to keep.
+ * An empty slug matches nothing.
+ */
+function retractionsOf(state, slug) {
+    if (slug === '')
+        return [];
+    const steps = [];
+    if (state.autoMerge?.app === slug)
+        steps.push('disable-auto-merge');
+    if (state.queued?.app === slug)
+        steps.push('dequeue');
+    return steps;
+}
 /** gh's isImmediatelyMergeable. */
 const IMMEDIATELY_MERGEABLE = new Set(['CLEAN', 'HAS_HOOKS', 'UNSTABLE']);
+
+;// CONCATENATED MODULE: ./build/state.js
+const STATE_QUERY = `
+  query state($owner: String!, $repo: String!, $number: Int!) {
+    repository(owner: $owner, name: $repo) {
+      autoMergeAllowed
+      squashMergeAllowed
+      mergeCommitAllowed
+      rebaseMergeAllowed
+      pullRequest(number: $number) {
+        id
+        headRefOid
+        mergeStateStatus
+        isInMergeQueue
+        isMergeQueueEnabled
+        mergeQueueEntry { enqueuer { __typename login } }
+        autoMergeRequest { enabledBy { __typename login } }
+        latestReviews(first: 100) {
+          nodes { state commit { oid } author { login } }
+        }
+      }
+    }
+  }
+`;
+function stateOf(data) {
+    const { pullRequest: pr, ...settings } = data.repository;
+    const approvers = [];
+    for (const review of pr.latestReviews.nodes) {
+        if (review.state === 'APPROVED' &&
+            review.commit?.oid === pr.headRefOid &&
+            review.author !== null) {
+            approvers.push(review.author.login);
+        }
+    }
+    return {
+        id: pr.id,
+        headSha: pr.headRefOid,
+        approvers,
+        autoMergeAllowed: settings.autoMergeAllowed,
+        mergeQueueEnabled: pr.isMergeQueueEnabled,
+        merge: {
+            mergeStateStatus: pr.mergeStateStatus,
+            queued: pr.isInMergeQueue
+                ? setBy(pr.mergeQueueEntry?.enqueuer ?? null)
+                : null,
+            autoMerge: pr.autoMergeRequest === null
+                ? null
+                : setBy(pr.autoMergeRequest.enabledBy),
+            settings: {
+                squash: settings.squashMergeAllowed,
+                merge: settings.mergeCommitAllowed,
+                rebase: settings.rebaseMergeAllowed,
+            },
+        },
+    };
+}
+/** A GitHub App is a `Bot` whose login is its slug; anyone else is not one. */
+function setBy(actor) {
+    return {
+        app: actor !== null && actor.__typename === 'Bot' && actor.login !== ''
+            ? actor.login
+            : null,
+    };
+}
+
+;// CONCATENATED MODULE: ./build/github.js
+// The Octokit adapter: every GitHub call the action makes, behind the two
+// interfaces `run.ts` consumes, so `run.ts` is tested against a fake. The
+// smoke job in ci.yml reaches only `customProperty`, on a Dependabot pull
+// request; the sandbox rollout exercises the rest. Nothing here checks out
+// the repository: every read is an API call.
+
+
+
+
+
+
+
+
+/**
+ * How many times a rate limited request is retried before giving up. A wait
+ * over 60 seconds also gives up, to stay inside the 4 minute deadline.
+ */
+const MAX_RATE_LIMIT_RETRIES = 2;
+function onRateLimit(retryAfter, options, _octokit, retryCount) {
+    const target = `${options.method ?? 'GET'} ${options.url ?? 'unknown'}`;
+    if (retryCount >= MAX_RATE_LIMIT_RETRIES || retryAfter > 60) {
+        warning(`Rate limited on ${target}, giving up.`);
+        return false;
+    }
+    warning(`Rate limited on ${target}, retrying in ${retryAfter}s.`);
+    return true;
+}
+function octokitFor(token) {
+    return getOctokit(token, { throttle: { onRateLimit, onSecondaryRateLimit: onRateLimit } }, retry, throttling);
+}
+function createReader(token, repo) {
+    // Built on first use, so a run that skips before any read never needs a token.
+    let client;
+    const lazy = () => {
+        client ??= octokitFor(token);
+        return client;
+    };
+    return {
+        customProperty: (name) => describe('reading the repository custom properties', async () => {
+            const { data } = await lazy().request('GET /repos/{owner}/{repo}/properties/values', {
+                ...repo,
+            });
+            return propertyValueOf(data, name);
+        }),
+        branchRules: (branch) => describe(`reading the rules on ${branch}`, async () => {
+            const rules = await lazy().paginate('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
+                ...repo,
+                branch,
+                per_page: 100,
+            });
+            return rules.map((rule) => ({
+                type: rule.type,
+                sourceType: rule.ruleset_source_type ??
+                    '',
+            }));
+        }),
+        hasCodeowners: (ref) => describe('looking for a CODEOWNERS file', async () => {
+            try {
+                await lazy().request('GET /repos/{owner}/{repo}/codeowners/errors', {
+                    ...repo,
+                    ref,
+                });
+                return true;
+            }
+            catch (error) {
+                // 404 is the answer for "no CODEOWNERS file", not a failure.
+                if (statusOf(error) === 404)
+                    return false;
+                throw error;
+            }
+        }),
+        commitMessages: (number) => describe('listing the pull request commits', async () => {
+            const commits = await lazy().paginate(lazy().rest.pulls.listCommits, {
+                ...repo,
+                pull_number: number,
+                per_page: 100,
+            });
+            return commits.map((commit) => commit.commit.message);
+        }),
+    };
+}
+/**
+ * Mints an installation token for this repository only. The client ID works
+ * where `@octokit/auth-app` asks for an App ID.
+ */
+function connector(repo) {
+    return async ({ clientId, privateKey }) => {
+        const auth = createAppAuth({ appId: clientId, privateKey, request: dist_bundle_request });
+        const jwt = (await auth({ type: 'app' })).token;
+        const asApp = dist_bundle_request.defaults({
+            headers: { authorization: `bearer ${jwt}` },
+        });
+        const app = await asApp('GET /app');
+        const installation = await asApp('GET /repos/{owner}/{repo}/installation', {
+            ...repo,
+        });
+        const { token } = await auth({
+            type: 'installation',
+            installationId: installation.data.id,
+            repositoryNames: [repo.repo],
+        });
+        return createWriter(token, repo, app.data?.slug ?? '');
+    };
+}
+function createWriter(token, repo, slug) {
+    const octokit = octokitFor(token);
+    return {
+        slug,
+        state: (number) => describe('reading the pull request state', async () => {
+            const data = await octokit.graphql(STATE_QUERY, {
+                ...repo,
+                number,
+            });
+            return stateOf(data);
+        }),
+        approve: (number, headSha) => describe('approving the pull request', async () => {
+            await octokit.rest.pulls.createReview({
+                ...repo,
+                pull_number: number,
+                commit_id: headSha,
+                event: 'APPROVE',
+            });
+        }),
+        enableAutoMerge: (pullRequestId, method, headSha) => describe('enabling auto-merge', async () => {
+            await octokit.graphql(`mutation auto($id: ID!, $method: PullRequestMergeMethod, $head: GitObjectID!) {
+            enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) {
+              clientMutationId
+            }
+          }`, { id: pullRequestId, method, head: headSha });
+        }),
+        merge: (pullRequestId, method, headSha) => describe('merging the pull request', async () => {
+            await octokit.graphql(`mutation merge($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
+            mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) {
+              clientMutationId
+            }
+          }`, { id: pullRequestId, method, head: headSha });
+        }),
+        disableAutoMerge: (pullRequestId) => describe('turning off auto-merge', async () => {
+            await octokit.graphql(`mutation disable($id: ID!) {
+            disablePullRequestAutoMerge(input: { pullRequestId: $id }) {
+              clientMutationId
+            }
+          }`, { id: pullRequestId });
+        }),
+        dequeue: (pullRequestId) => describe('taking the pull request out of the merge queue', async () => {
+            await octokit.graphql(`mutation dequeue($id: ID!) {
+            dequeuePullRequest(input: { id: $id }) {
+              clientMutationId
+            }
+          }`, { id: pullRequestId });
+        }),
+        revoke: async () => {
+            try {
+                await octokit.request('DELETE /installation/token');
+            }
+            catch (error) {
+                warning(`Could not revoke the App installation token: ${messageOf(error)}`);
+            }
+        },
+    };
+}
+/** Rethrow with the call named, so a bare Octokit message says what failed. */
+async function describe(what, call) {
+    try {
+        return await call();
+    }
+    catch (error) {
+        throw new Error(`${what}: ${messageOf(error)}`, { cause: error });
+    }
+}
+function statusOf(error) {
+    return typeof error === 'object' &&
+        error !== null &&
+        'status' in error &&
+        typeof error.status === 'number'
+        ? error.status
+        : undefined;
+}
+function messageOf(error) {
+    return error instanceof Error ? error.message : String(error);
+}
 
 ;// CONCATENATED MODULE: ./build/run.js
 
@@ -50909,17 +50976,31 @@ async function run(event, credentials, deps, log) {
             log.warning(`${PROPERTY} has an unknown value '${threshold.unknown}'.`);
             return skip(log, `${PROPERTY} is '${threshold.unknown}', which is not a known value`);
         }
-        if (threshold === 'disabled')
-            return skip(log, `${PROPERTY} is disabled on this repository`);
+        // An opted-out repository still connects, to take back an auto-merge the
+        // App set up before the opt-out. With no App to connect, it just skips.
+        const disabled = threshold === 'disabled';
+        const disabledReason = `${PROPERTY} is disabled on this repository`;
         if (credentials.clientId === '' || credentials.privateKey === '') {
-            return skip(log, 'no App credentials are configured (app-client-id or app-private-key is empty)');
+            return skip(log, disabled
+                ? disabledReason
+                : 'no App credentials are configured (app-client-id or app-private-key is empty)');
         }
         try {
             writer = await deps.connect(credentials);
         }
         catch (error) {
+            if (disabled)
+                return skip(log, disabledReason);
             log.warning(`Could not get a token for the App: ${messageOf(error)}`);
             return skip(log, 'could not get an App installation token for this repository');
+        }
+        if (disabled) {
+            const state = await writer.state(pr.number);
+            // A newer commit has its own run, which takes it back.
+            if (state.headSha !== pr.headSha)
+                return skip(log, disabledReason);
+            // Awaited, so a failed call lands in the catch below.
+            return await retract(writer, state, log, disabledReason);
         }
         const rules = await deps.reader.branchRules(pr.baseRef);
         if (!hasRepoStatusChecks(rules)) {
@@ -50929,24 +51010,26 @@ async function run(event, credentials, deps, log) {
             return skip(log, `${pr.baseRef} has no CODEOWNERS file`);
         }
         const before = await writer.state(pr.number);
-        if (before.headSha !== pr.headSha) {
-            return skip(log, 'the pull request has a newer commit; the run for that commit handles it');
-        }
+        if (before.headSha !== pr.headSha)
+            return skip(log, NEWER_COMMIT);
         const mergeQueue = hasMergeQueue(rules) || before.mergeQueueEnabled;
         if (!mergeQueue && !before.autoMergeAllowed) {
             return skip(log, 'neither auto-merge nor a merge queue is enabled');
         }
         const update = updateTypeOf(await deps.reader.commitMessages(pr.number));
-        if (update === null)
-            return skip(log, 'the commits carry no semver update type');
+        if (update === null) {
+            return await retract(writer, before, log, 'the commits carry no semver update type');
+        }
         if (!isWithin(update, threshold)) {
-            return skip(log, `a ${update} update is above the ${PROPERTY} threshold of ${threshold}`);
+            return await retract(writer, before, log, `a ${update} update is above the ${PROPERTY} threshold of ${threshold}`);
         }
         let after = before;
         if (!before.approvers.includes(writer.slug)) {
             await writer.approve(pr.number, pr.headSha);
             log.info(`Approved as ${writer.slug}.`);
             after = await writer.state(pr.number);
+            if (after.headSha !== pr.headSha)
+                return skip(log, NEWER_COMMIT);
         }
         const plan = mergePlanOf(after.merge, mergeQueue);
         switch (plan.kind) {
@@ -50973,6 +51056,30 @@ async function run(event, credentials, deps, log) {
     finally {
         await writer?.revoke();
     }
+}
+const NEWER_COMMIT = 'the pull request has a newer commit; the run for that commit handles it';
+const RETRACTED = {
+    'disable-auto-merge': 'turned off the auto-merge this App enabled',
+    dequeue: 'took it out of the merge queue this App put it in',
+};
+/**
+ * Skips, and first takes back what this App set up on an earlier head of a
+ * pull request that no longer qualifies: Dependabot can rebuild a pull
+ * request in place, so a patch update the App set to auto-merge can turn
+ * into a major one. A person's auto-merge is left alone. Neither call takes
+ * an expected head, so a commit pushed meanwhile loses its auto-merge too;
+ * that errs toward not merging, and the run for that commit decides again.
+ */
+async function retract(writer, state, log, reason) {
+    const done = [];
+    for (const step of retractionsOf(state.merge, writer.slug)) {
+        if (step === 'disable-auto-merge')
+            await writer.disableAutoMerge(state.id);
+        else
+            await writer.dequeue(state.id);
+        done.push(RETRACTED[step]);
+    }
+    return skip(log, done.length === 0 ? reason : `${reason}; ${done.join(', and ')}`);
 }
 function skip(log, reason) {
     log.notice(`Skipped: ${reason}.`);
