@@ -14,13 +14,15 @@ name: Dependabot auto-merge ruleset
 # - continue-on-error keeps the job green if the action itself crashes;
 # - the action stops after 4 minutes, before the job timeout below.
 #
-# pull_request_target, not pull_request: a Dependabot pull_request run gets no
-# Actions secrets, so it cannot use the App. This is safe here because no step
-# checks out or runs pull request content. Each read is an API call. The
-# workflow accepts merge_group so that it does not block a merge queue. The
-# job then skips merge_group.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target in
+# public repositories by default, and a check that cannot start can block the
+# pull request. A Dependabot pull_request run reads Dependabot secrets, not
+# Actions secrets. So each org must put the App secrets in the Dependabot
+# store too. No step checks out pull request content. Each read is an API
+# call. The workflow accepts merge_group so that it does not block a merge
+# queue. The job then skips merge_group.
 on:
-  pull_request_target:
+  pull_request:
   merge_group:
 
 permissions:

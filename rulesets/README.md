@@ -28,10 +28,11 @@ gh api -X POST enterprises/bje/rulesets --input rulesets/enterprise-dependabot-a
 gh api -X POST orgs/<org>/rulesets --input rulesets/org-dependabot-auto-merge-ruleset.json
 ```
 
-The workflow reads the App from the `GH_APP_CLIENT_ID` and `GH_APP_PRIVATE_KEY` Actions
-secrets. It expects these secrets from the org of the target repository. This question is still
-open: does a workflow that a ruleset requires get them (ADR 001, "Open, to verify in the
-sandbox rollout")? Without them, the check passes with a notice.
+The workflow reads the App from the `GH_APP_CLIENT_ID` and `GH_APP_PRIVATE_KEY` secrets. It
+runs on `pull_request`, so a Dependabot run reads the Dependabot secrets of the target org. Put
+the secrets in the Dependabot store of each org. This question is still open: does a workflow
+that a ruleset requires get them (ADR 001, "Open, to verify in the sandbox rollout")? Without
+them, the check passes with a notice.
 
 A ruleset workflow does not use the event filters in the file. Because of this, the workflow
 runs on every pull request. On a pull request that is not from Dependabot, it skips in a few

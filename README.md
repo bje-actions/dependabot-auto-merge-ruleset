@@ -85,7 +85,7 @@ For one repository:
 ```yaml
 name: Dependabot auto-merge
 
-on: pull_request_target
+on: pull_request
 
 permissions:
   contents: read
@@ -103,9 +103,10 @@ jobs:
           app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
 ```
 
-You must use `pull_request_target`. On `pull_request`, a Dependabot run gets no Actions
-secrets. This is safe here because the action never checks out or runs content from the pull
-request.
+Use `pull_request`. GitHub blocks `pull_request_target` in public repositories by default. On
+`pull_request`, a Dependabot run reads Dependabot secrets, not Actions secrets. So put the App
+secrets in the Dependabot secret store. The action never checks out or runs content from the
+pull request.
 
 The App needs **Contents: write** and **Pull requests: write**. It also needs an installation
 on the repository. It approves and merges as itself, not as `GITHUB_TOKEN`. Because of this,

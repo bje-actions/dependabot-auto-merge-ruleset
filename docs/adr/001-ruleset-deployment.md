@@ -34,6 +34,12 @@ orgs in other enterprises and for orgs outside an enterprise.
   required inputs. Because of this, each caller names them. But an empty value (an org without
   the secret) causes a skip. In bje, the workflow reads `GH_APP_CLIENT_ID` and
   `GH_APP_PRIVATE_KEY`. Other enterprises call the action with their own names.
+- **The workflow runs on `pull_request`, not `pull_request_target`.** Since 2026-12-02, GitHub
+  blocks `pull_request_target` in public repositories by default. The run then ends in
+  `startup_failure`, and an `active` ruleset can block the pull request on it. On
+  `pull_request`, a Dependabot run reads Dependabot secrets, not Actions secrets. Because of
+  this, each org puts the App secrets in the Dependabot store too. The token for the workflow
+  is read-only, and the action needs only reads from it.
 - **Octokit, not the gh CLI.** `gh pr merge --auto` is the GraphQL `enablePullRequestAutoMerge`
   mutation (cli/cli `pkg/cmd/pr/merge/http.go`). It gives no merge method with a merge queue,
   and uses a direct `mergePullRequest` when the pull request is already mergeable. Because the
@@ -69,13 +75,16 @@ orgs in other enterprises and for orgs outside an enterprise.
 
 - Dependabot `pull_request_target` runs get org Actions secrets (bork-ltd/catalog run
   48029048852 minted the bje-merge token as `dependabot[bot]`).
+- The default `pull_request_target` policy stops the Conflict label and Labeler ruleset
+  workflows with `startup_failure` in this public repository. In private bork-ltd/catalog, they
+  still ran on 2026-12-08.
 - `GET /repos/{r}/codeowners/errors` returns 404 without a CODEOWNERS file and
   `{"errors":[]}` with one.
 - `GET /repos/{r}/rules/branches/{branch}` gives the `ruleset_source_type` of each active rule.
 
 ## Open, to verify in the sandbox rollout
 
-- Does a workflow that a ruleset requires get the Actions secrets of the target org? Until we
+- Does a workflow that a ruleset requires get the Dependabot secrets of the target org? Until we
   verify this, the action passes with "no App credentials". This is the fallback in the design.
 - The take-back mutations, `disablePullRequestAutoMerge` and `dequeuePullRequest`, have not
   run against GitHub. Verify these items:
