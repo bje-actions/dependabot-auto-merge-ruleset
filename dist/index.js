@@ -50592,8 +50592,7 @@ function createReader(token, repo) {
                 ...repo,
             });
             const found = data.find((entry) => entry.property_name === name);
-            const value = found?.value;
-            return typeof value === 'string' ? value : null;
+            return found === undefined ? null : found.value;
         }),
         branchRules: (branch) => describe(`reading the rules on ${branch}`, async () => {
             const rules = await lazy().paginate('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
@@ -50640,6 +50639,7 @@ const STATE_QUERY = `
         headRefOid
         mergeStateStatus
         isInMergeQueue
+        isMergeQueueEnabled
         autoMergeRequest { enabledAt }
         latestReviews(first: 100) { nodes { state author { login } } }
       }
@@ -50679,6 +50679,7 @@ function createWriter(token, repo, slug) {
                     .filter((review) => review.state === 'APPROVED' && review.author !== null)
                     .map((review) => review.author?.login ?? ''),
                 autoMergeAllowed: settings.autoMergeAllowed,
+                mergeQueueEnabled: pr.isMergeQueueEnabled,
                 merge: {
                     mergeStateStatus: pr.mergeStateStatus,
                     isInMergeQueue: pr.isInMergeQueue,
@@ -50806,10 +50807,16 @@ function highestOf(block) {
 
 const PROPERTY = 'dependabot-auto-merge-semver';
 const DEPENDABOT = 'dependabot[bot]';
-/** Unset means `major`: every semver update merges. */
+/**
+ * Unset means `major`: every semver update merges. A value that is not a
+ * string (a multi-select property returns an array) is unknown, not unset,
+ * so it skips rather than merging everything.
+ */
 function thresholdOf(value) {
-    if (value === null || value === '')
+    if (value === null || value === undefined || value === '')
         return 'major';
+    if (typeof value !== 'string')
+        return { unknown: JSON.stringify(value) };
     if (value === 'disabled' || UPDATE_TYPES.includes(value)) {
         return value;
     }
@@ -50907,7 +50914,7 @@ async function run(event, credentials, deps, log) {
         if (before.headSha !== pr.headSha) {
             return skip(log, 'the pull request has a newer commit; the run for that commit handles it');
         }
-        const mergeQueue = hasMergeQueue(rules);
+        const mergeQueue = hasMergeQueue(rules) || before.mergeQueueEnabled;
         if (!mergeQueue && !before.autoMergeAllowed) {
             return skip(log, 'neither auto-merge nor a merge queue is enabled');
         }

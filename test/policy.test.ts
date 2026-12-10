@@ -12,6 +12,7 @@ import {
 describe('thresholdOf', () => {
   it('treats an unset property as major', () => {
     expect(thresholdOf(null)).toBe('major');
+    expect(thresholdOf(undefined)).toBe('major');
     expect(thresholdOf('')).toBe('major');
   });
 
@@ -21,6 +22,10 @@ describe('thresholdOf', () => {
 
   it('reports an unknown value', () => {
     expect(thresholdOf('everything')).toEqual({ unknown: 'everything' });
+  });
+
+  it('reports a value that is not a string, rather than read it as unset', () => {
+    expect(thresholdOf(['patch'])).toEqual({ unknown: '["patch"]' });
   });
 });
 

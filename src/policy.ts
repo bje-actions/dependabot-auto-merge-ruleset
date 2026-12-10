@@ -7,9 +7,14 @@ export const DEPENDABOT = 'dependabot[bot]';
 
 export type Threshold = 'disabled' | UpdateType;
 
-/** Unset means `major`: every semver update merges. */
-export function thresholdOf(value: string | null): Threshold | { unknown: string } {
-  if (value === null || value === '') return 'major';
+/**
+ * Unset means `major`: every semver update merges. A value that is not a
+ * string (a multi-select property returns an array) is unknown, not unset,
+ * so it skips rather than merging everything.
+ */
+export function thresholdOf(value: unknown): Threshold | { unknown: string } {
+  if (value === null || value === undefined || value === '') return 'major';
+  if (typeof value !== 'string') return { unknown: JSON.stringify(value) };
   if (value === 'disabled' || (UPDATE_TYPES as readonly string[]).includes(value)) {
     return value as Threshold;
   }

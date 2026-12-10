@@ -20,8 +20,11 @@ export interface Repo {
 
 /** Reads made with the workflow token: `contents: read`, `pull-requests: read`. */
 export interface Reader {
-  /** The repository's value for a custom property, or null when it has none. */
-  customProperty(name: string): Promise<string | null>;
+  /**
+   * The repository's raw value for a custom property (a string, an array or
+   * null), or null when it has none. `thresholdOf` decides what it means.
+   */
+  customProperty(name: string): Promise<unknown>;
   /** Active rules on a branch, from every level. */
   branchRules(branch: string): Promise<BranchRule[]>;
   /** Whether a CODEOWNERS file exists at the ref. The file is not read. */
@@ -104,8 +107,7 @@ export function createReader(token: string, repo: Repo): Reader {
           ...repo,
         });
         const found = data.find((entry) => entry.property_name === name);
-        const value = found?.value;
-        return typeof value === 'string' ? value : null;
+        return found === undefined ? null : found.value;
       }),
 
     branchRules: (branch) =>
