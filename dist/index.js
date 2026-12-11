@@ -50806,6 +50806,13 @@ function setBy(actor) {
  * in the time limit of 4 minutes.
  */
 const MAX_RATE_LIMIT_RETRIES = 2;
+/**
+ * Sends a GraphQL call. Use it for every GraphQL call in this file. Do not
+ * call `octokit.graphql` directly. Then `tsc` finds a reserved variable name.
+ */
+function github_graphql(octokit, query, variables) {
+    return octokit.graphql(query, variables);
+}
 function onRateLimit(retryAfter, options, _octokit, retryCount) {
     const target = `${options.method ?? 'GET'} ${options.url ?? 'unknown'}`;
     if (retryCount >= MAX_RATE_LIMIT_RETRIES || retryAfter > 60) {
@@ -50898,7 +50905,7 @@ function createWriter(token, repo, slug) {
     return {
         slug,
         state: (number) => describe('reading the pull request state', async () => {
-            const data = await octokit.graphql(STATE_QUERY, {
+            const data = await github_graphql(octokit, STATE_QUERY, {
                 ...repo,
                 number,
             });
@@ -50913,28 +50920,28 @@ function createWriter(token, repo, slug) {
             });
         }),
         enableAutoMerge: (pullRequestId, method, headSha) => describe('enabling auto-merge', async () => {
-            await octokit.graphql(`mutation auto($id: ID!, $mergeMethod: PullRequestMergeMethod, $head: GitObjectID!) {
+            await github_graphql(octokit, `mutation auto($id: ID!, $mergeMethod: PullRequestMergeMethod, $head: GitObjectID!) {
             enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $mergeMethod, expectedHeadOid: $head }) {
               clientMutationId
             }
           }`, { id: pullRequestId, mergeMethod: method, head: headSha });
         }),
         merge: (pullRequestId, method, headSha) => describe('merging the pull request', async () => {
-            await octokit.graphql(`mutation merge($id: ID!, $mergeMethod: PullRequestMergeMethod!, $head: GitObjectID!) {
+            await github_graphql(octokit, `mutation merge($id: ID!, $mergeMethod: PullRequestMergeMethod!, $head: GitObjectID!) {
             mergePullRequest(input: { pullRequestId: $id, mergeMethod: $mergeMethod, expectedHeadOid: $head }) {
               clientMutationId
             }
           }`, { id: pullRequestId, mergeMethod: method, head: headSha });
         }),
         disableAutoMerge: (pullRequestId) => describe('turning off auto-merge', async () => {
-            await octokit.graphql(`mutation disable($id: ID!) {
+            await github_graphql(octokit, `mutation disable($id: ID!) {
             disablePullRequestAutoMerge(input: { pullRequestId: $id }) {
               clientMutationId
             }
           }`, { id: pullRequestId });
         }),
         dequeue: (pullRequestId) => describe('taking the pull request out of the merge queue', async () => {
-            await octokit.graphql(`mutation dequeue($id: ID!) {
+            await github_graphql(octokit, `mutation dequeue($id: ID!) {
             dequeuePullRequest(input: { id: $id }) {
               clientMutationId
             }

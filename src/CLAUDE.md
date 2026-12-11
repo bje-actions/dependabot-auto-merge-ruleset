@@ -11,7 +11,9 @@
 - `github.ts`: the Octokit adapter. `Reader` uses the workflow token, and `Writer` is the App.
   `connector` mints `Writer` with `@octokit/auth-app` (the client ID goes in `appId`) and limits
   it to the one repository. Do not put parsers in it. Put them in `state.ts` or `policy.ts`,
-  where tests can reach them.
+  where tests can reach them. Send each GraphQL call through `graphql`, not `octokit.graphql`.
+  It refuses reserved variable names at compile time. Nothing else enforces its use.
+  `test/graphql-variables.typecheck.ts` checks the type.
 - `state.ts`: the query for the state of the pull request, and its parser, `stateOf`. The parser
   gets the approvals of the current head only. It also finds which App (a `Bot` login) set up an
   auto-merge or a queue entry.
