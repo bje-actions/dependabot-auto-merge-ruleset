@@ -49,10 +49,41 @@ export const STATUS_CHECKS: BranchRule = {
   sourceType: 'Repository',
 };
 
+/** A `pull_request` rule that requires a code owner review. */
+export function codeOwnerRule(rulesetId?: number): BranchRule {
+  const rule: BranchRule = {
+    type: 'pull_request',
+    sourceType: 'Organization',
+    codeOwnerReview: true,
+  };
+  if (rulesetId !== undefined) rule.rulesetId = rulesetId;
+  return rule;
+}
+
+/** A repository rule that requires status checks, in the ruleset `rulesetId`. */
+export function statusChecksIn(rulesetId: number): BranchRule {
+  return { ...STATUS_CHECKS, rulesetId };
+}
+
+/** What the App token reads for one ruleset. */
+export interface FakeRuleset {
+  name: string;
+  /** `current_user_can_bypass`. Null when the API leaves it out. */
+  bypass: string | null;
+  /** The read of this ruleset throws this error. */
+  error?: unknown;
+}
+
 export interface World {
   /** The value of the custom property, as the API gives it. */
   property?: unknown;
   rules?: BranchRule[];
+  /**
+   * The rulesets that the App can read, by ID. The fake throws for an ID
+   * that is not here. Thus a test fails if the run reads a ruleset without
+   * a cause.
+   */
+  rulesets?: Record<number, FakeRuleset>;
   codeowners?: boolean;
   messages?: string[];
   connectError?: unknown;
@@ -163,6 +194,12 @@ export function fakeGitHub(world: World = {}, afterApproval = 'BLOCKED') {
   };
   const writer: Writer = {
     slug: SLUG,
+    ruleset: async (id) => {
+      const found = world.rulesets?.[id];
+      if (found === undefined) throw new Error(`no ruleset ${id}`);
+      if (found.error !== undefined) throw found.error;
+      return { name: found.name, bypass: found.bypass };
+    },
     state: async () => {
       reads += 1;
       if (reads > 1 && world.pushedDuringRun !== undefined) {

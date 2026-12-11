@@ -46,6 +46,144 @@ export interface BranchRule {
   type: string;
   /** `Repository`, `Organization` or `Enterprise`. */
   sourceType: string;
+  /** The ID of the ruleset that holds the rule. Absent when the API gives none. */
+  rulesetId?: number;
+  /** Set for a `pull_request` rule that requires a code owner review. */
+  codeOwnerReview?: true;
+}
+
+/**
+ * One rule from `GET /repos/{o}/{r}/rules/branches/{branch}`. The API can
+ * leave out `ruleset_id` and `parameters`. The schema gives no null
+ * `ruleset_id`. The type accepts null as a defense, and null counts as absent.
+ */
+export interface BranchRuleResponse {
+  type: string;
+  ruleset_source_type?: string;
+  ruleset_id?: number | null;
+  parameters?: unknown;
+}
+
+/**
+ * Maps one rule from the API. Only a `pull_request` rule with
+ * `require_code_owner_review: true` sets `codeOwnerReview`.
+ */
+export function branchRuleOf(rule: BranchRuleResponse): BranchRule {
+  const result: BranchRule = {
+    type: rule.type,
+    sourceType: rule.ruleset_source_type ?? '',
+  };
+  if (typeof rule.ruleset_id === 'number') result.rulesetId = rule.ruleset_id;
+  const parameters = rule.parameters;
+  if (
+    rule.type === 'pull_request' &&
+    typeof parameters === 'object' &&
+    parameters !== null &&
+    'require_code_owner_review' in parameters &&
+    parameters.require_code_owner_review === true
+  ) {
+    result.codeOwnerReview = true;
+  }
+  return result;
+}
+
+/**
+ * A ruleset with an active rule that requires a code owner review. The ID
+ * is null when the API gives no ruleset ID for that rule. Then the action
+ * cannot read the ruleset, and it cannot find its status checks.
+ */
+export type CodeOwnerRuleset =
+  | { id: null }
+  | {
+      id: number;
+      /** True when the same ruleset also requires status checks. */
+      statusChecks: boolean;
+    };
+
+/**
+ * Each ruleset that requires a code owner review, in the sequence of the
+ * rules. A ruleset shows one time only. A code owner rule with no ruleset ID
+ * gives an entry with a null ID. Thus the gate cannot pass it in silence.
+ *
+ * Limits: classic branch protection gives no rule here, so this function
+ * cannot find its code owner review. Only a `required_status_checks` rule
+ * counts as a shared rule.
+ */
+export function codeOwnerRulesetsOf(
+  rules: readonly BranchRule[],
+): CodeOwnerRuleset[] {
+  const found: CodeOwnerRuleset[] = [];
+  for (const rule of rules) {
+    if (rule.codeOwnerReview !== true) continue;
+    const id = rule.rulesetId;
+    if (id === undefined) {
+      found.push({ id: null });
+      continue;
+    }
+    if (found.some((entry) => entry.id === id)) continue;
+    found.push({
+      id,
+      statusChecks: rules.some(
+        (other) =>
+          other.type === 'required_status_checks' && other.rulesetId === id,
+      ),
+    });
+  }
+  return found;
+}
+
+/**
+ * What `GET /repos/{o}/{r}/rulesets/{id}` gives for the App token. The
+ * bypass value is the unchanged `current_user_can_bypass`, or null when the
+ * API leaves it out.
+ */
+export interface RulesetAccess {
+  name: string;
+  bypass: string | null;
+}
+
+/** One ruleset from `GET /repos/{o}/{r}/rulesets/{id}`. */
+export interface RulesetResponse {
+  name: string;
+  current_user_can_bypass?: string;
+}
+
+/**
+ * Maps one ruleset from the API. A missing `current_user_can_bypass` gives
+ * null, which is not `exempt`.
+ */
+export function rulesetAccessOf(data: RulesetResponse): RulesetAccess {
+  return { name: data.name, bypass: data.current_user_can_bypass ?? null };
+}
+
+/**
+ * Why a code owner ruleset stops auto-merge. `status-checks`: the same
+ * ruleset also requires status checks. `not-exempt`: the App is not
+ * `exempt` from the ruleset. `no-id`: the API gives no ruleset ID for the
+ * rule, so the action cannot read the ruleset. `bypass` is the unchanged
+ * `current_user_can_bypass` value.
+ */
+export type CodeOwnerBlock =
+  | { kind: 'no-id' }
+  | {
+      kind: 'status-checks' | 'not-exempt';
+      ruleset: string;
+      bypass: string | null;
+    };
+
+/**
+ * The block for one code owner ruleset, or null when the ruleset does not
+ * stop auto-merge. The status checks condition comes first. A null or
+ * unknown bypass value is not `exempt`.
+ */
+export function codeOwnerBlockOf(
+  ruleset: Extract<CodeOwnerRuleset, { id: number }>,
+  access: RulesetAccess,
+): CodeOwnerBlock | null {
+  const block = { ruleset: access.name, bypass: access.bypass };
+  if (ruleset.statusChecks) return { kind: 'status-checks', ...block };
+  if (access.bypass !== 'exempt') return { kind: 'not-exempt', ...block };
+  return null;
 }
 
 /**

@@ -24,10 +24,11 @@ before (refer to [Take back an auto-merge](#take-back-an-auto-merge)).
 | 5   | The action can mint an App installation token for the repository                                          | App JWT        |
 | 6   | The custom property is not `disabled` (takes back)                                                        | App token      |
 | 7   | A **repository** ruleset requires status checks on the base branch (inherited rulesets do not count)      | workflow token |
-| 8   | A CODEOWNERS file exists on the base branch (the action finds the file but does not read it)              | workflow token |
-| 9   | The head did not move after the event, and the repository allows auto-merge or the base has a merge queue | App token      |
-| 10  | The commits have a semver update type (takes back)                                                        | workflow token |
-| 11  | The semver update type is at or below the custom property's level (takes back)                            | workflow token |
+| 8   | Each code owner rule has a ruleset ID, that ruleset has no status checks, and the App is `exempt`         | App token      |
+| 9   | A CODEOWNERS file exists on the base branch (the action finds the file but does not read it)              | workflow token |
+| 10  | The head did not move after the event, and the repository allows auto-merge or the base has a merge queue | App token      |
+| 11  | The commits have a semver update type (takes back)                                                        | workflow token |
+| 12  | The semver update type is at or below the custom property's level (takes back)                            | workflow token |
 
 On a `disabled` repository, checks 4 and 5 still run. But a skip there shows `disabled` as the
 reason and gives no warning.
@@ -49,6 +50,24 @@ the approval, then a skip.
 
 This is what `gh pr merge --auto` does. The action does not check out the repository. Each
 read is an API call.
+
+### Code owner review
+
+An App cannot be a code owner. Thus a ruleset rule that requires a code owner review stops
+auto-merge and the merge queue. Check 8 reads each ruleset that has this rule. For each ruleset,
+it passes only when these conditions are true:
+
+- The API gives the ruleset ID for the rule.
+- The same ruleset does not also require status checks.
+- The App is `exempt` from the ruleset (`current_user_can_bypass` is `exempt` for the App token).
+
+If not, the action skips. It does not approve or enable auto-merge. It also does not take back an
+earlier auto-merge or queue entry, because a code owner can still approve. When the rule has a
+ruleset ID, the job summary gives the fix. Refer to
+[`rulesets/README.md`](rulesets/README.md#code-owner-review).
+
+The action does not find a code owner review that classic branch protection requires. In that
+case, it approves and enables auto-merge, and auto-merge waits for a code owner.
 
 ### Take back an auto-merge
 
@@ -129,8 +148,10 @@ from a different identity.
 | `reason`  | Why the action did what it did, or why it skipped or failed open.                           |
 
 A skipped or failed-open run also writes a job summary. It has the heading `Dependabot auto-merge
-ruleset`, then one line: `⚠️ Skipped: <reason>` or `⚠️ Failed open: <reason>`. The other four
-outcomes write no job summary.
+ruleset`, then one line: `⚠️ Skipped: <reason>` or `⚠️ Failed open: <reason>`. A code owner skip
+(check 8) adds paragraphs with the cause after the line. When the rule has a ruleset ID, they
+also give the fix. The `reason` output does not include them. The other four outcomes write no
+job summary.
 
 ## License
 
